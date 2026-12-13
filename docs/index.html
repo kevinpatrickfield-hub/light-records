@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v11</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v12</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -118,12 +118,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const cssUrl=u=>u?`url("${String(u).replace(/["\\\n]/g,'')}")`:'';
 const b64=a=>btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const REDIRECT=location.origin+location.pathname;
-const SCOPES='streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state';
+const SCOPES='streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative';
+const SCOPEV='2';
+const CRATE='vinyl';
 const TOKEN_URL='https://accounts.spotify.com/api/token';
-const LABEL='Gondwana Records';
-const EXTRA=['Goth Babe','Jaguar Sun','Ólafur Arnalds','Blanco White'];
 const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-const ARTISTS=['GoGo Penguin','Matthew Halsall','Portico Quartet','Mammal Hands','Hania Rani','Chip Wickham','Svaneborg Kardyb','Jasmine Myra','Sunda Arc','Allysha Joy','Dwight Trible','Caoilfhionn Rose','Phil France','Nat Birchall','Ishmael Ensemble','Noya Rao','Vega Trails'];
 
 let cid=LS.get('rs_cid'),albums=[],playingUri=null,deviceId=null,player=null,st=null,polling=null,uiT=null,via=LS.get('rs_via')||'app';
 
@@ -136,7 +135,7 @@ async function login(state){
   const c=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))));
   location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({response_type:'code',client_id:cid,scope:SCOPES,redirect_uri:REDIRECT,code_challenge_method:'S256',code_challenge:c,state:typeof state==='string'?state:'page'});
 }
-function saveTok(d,old){LS.set('rs_tok',JSON.stringify({access:d.access_token,refresh:d.refresh_token||old,exp:Date.now()+d.expires_in*1000}))}
+function saveTok(d,old){LS.set('rs_scopev',SCOPEV);LS.set('rs_tok',JSON.stringify({access:d.access_token,refresh:d.refresh_token||old,exp:Date.now()+d.expires_in*1000}))}
 async function exchange(code){
   const r=await fetch(TOKEN_URL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:REDIRECT,client_id:cid,code_verifier:LS.get('rs_ver')||''})});
   if(!r.ok)throw new Error('Spotify sign-in failed. Check the Client ID and the redirect address.');
@@ -160,39 +159,28 @@ async function api(path,o={},retry=true){
 }
 
 /* records */
-const seen=new Set();
-function add(a){
-  if(!a||!a.id)return;
-  if(a.album_type==='single'&&(a.total_tracks||0)<4)return;
-  const artist=(a.artists||[]).map(x=>x.name).join(', '),k=(a.name+'|'+artist).toLowerCase();
-  if(seen.has(k))return;seen.add(k);
-  albums.push({id:a.id,uri:a.uri,name:a.name,artist,date:a.release_date||'',img:(a.images?.[0]||{}).url||''});
+function add(a,seen){
+  if(!a||!a.id||seen.has(a.id))return;seen.add(a.id);
+  albums.push({id:a.id,uri:a.uri,name:a.name,artist:(a.artists||[]).map(x=>x.name).join(', '),date:a.release_date||'',img:(a.images?.[0]||{}).url||''});
 }
-async function search(q,max){
-  let off=0,lim=50;
-  while(off<max){
-    let d;
-    try{d=await api('/search?'+new URLSearchParams({type:'album',q,limit:lim,offset:off}))}
-    catch(e){if(e.status===400&&lim>10){lim=10;continue}throw e}
-    const items=d?.albums?.items||[];items.forEach(add);render();
-    if(!d?.albums?.next||!items.length)break;off+=lim;
-  }
-}
-async function artistAlbums(name){
-  const d=await api('/search?'+new URLSearchParams({type:'artist',q:name,limit:5}));
-  const items=d?.artists?.items||[],a=items.find(x=>norm(x.name)===norm(name))||items[0];if(!a)return;
-  let url=`/artists/${a.id}/albums?include_groups=album&limit=50`;
+async function pages(url,each){
   while(url){
-    let r;try{r=await api(url)}catch(e){if(e.status===400&&url.includes('limit=50')){url=url.replace('limit=50','limit=10');continue}throw e}
-    (r?.items||[]).forEach(x=>add({...x,album_type:'album'}));render();
+    let r;try{r=await api(url)}catch(e){if(e.status===400&&/limit=50/.test(url)){url=url.replace('limit=50','limit=10');continue}throw e}
+    (r?.items||[]).forEach(each);
     url=r?.next?r.next.replace('https://api.spotify.com/v1',''):null;
   }
 }
+/* The collection is whatever albums have a song in the playlist named "Vinyl". */
 async function load(){
-  await search(`label:"${LABEL}"`,1000);
-  if(albums.length<8)for(const n of ARTISTS)await search(`artist:"${n}"`,20);
-  for(const n of EXTRA){try{await artistAlbums(n)}catch(e){}}
-  if(!albums.length)$('#list').innerHTML='<li class="msg">Spotify didn’t return any records. Try again in a minute.</li>';
+  let crate=null;
+  await pages('/me/playlists?limit=50',p=>{if(!crate&&p&&norm(p.name)===CRATE)crate=p});
+  if(!crate){albums=[];$('#list').innerHTML='<li class="msg">Make a playlist called <b>Vinyl</b> in Spotify, and add one song from each album you want here.</li>';return}
+  const next=[],seen=new Set(),hold=albums;albums=next;
+  const each=e=>add((e?.item||e?.track)?.album,seen);
+  try{await pages(`/playlists/${crate.id}/items?limit=50`,each)}
+  catch(e){if(e.status===404||e.status===403){await pages(`/playlists/${crate.id}/tracks?limit=50`,each)}else{albums=hold;throw e}}
+  render();
+  if(!albums.length)$('#list').innerHTML='<li class="msg">Your Vinyl playlist is empty. Add one song from each album you want here.</li>';
 }
 let openId=null;const sideCache={};
 function sidesHtml(a){
@@ -201,7 +189,6 @@ function sidesHtml(a){
   return '<div class="sides">'+sd.map((t,k)=>`<button data-side="${k}">Side ${'AB'[k]||k+1} <small style="display:inline;font-size:16px">${t.length} songs</small></button>`).join('')+'</div>';
 }
 function render(){
-  albums.sort((a,b)=>b.date.localeCompare(a.date));
   $('#list').innerHTML=albums.map((a,i)=>`<li><button data-i="${i}" class="${playingUri?(a.uri===playingUri?'on':'dim'):''}">${esc(a.name)}<small>${esc(a.artist)}${a.date?' · '+esc(a.date.slice(0,4)):''}</small></button>${a.id===openId?sidesHtml(a):''}</li>`).join('');
 }
 async function loadSides(a){
@@ -286,6 +273,7 @@ document.addEventListener('keydown',e=>{
 });
 
 /* list + settings */
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('#app').hidden&&$('#cover').hidden)load().catch(()=>{})});
 $('#list').addEventListener('click',async e=>{
   const sb=e.target.closest('[data-side]');
   if(sb){const a=albums.find(x=>x.id===openId);if(a)play(a,sideCache[a.id][+sb.dataset.side]);return}
@@ -322,6 +310,7 @@ $('#reset').addEventListener('click',()=>{LS.del('rs_cid');LS.del('rs_tok');cid=
     }catch(e){toast(e.message)}
     history.replaceState(null,'',REDIRECT)}
   if(!cid){show('setup');return}
+  if(J(LS.get('rs_tok'))&&LS.get('rs_scopev')!==SCOPEV)LS.del('rs_tok');
   if(!J(LS.get('rs_tok'))){show('connect');return}
   show('app');startSDK();startPolling();
   try{await load()}catch(e){$('#list').innerHTML='<li class="msg">'+esc(e.status===403?'Spotify refused access. In your Spotify app dashboard, open User Management, add your Spotify email, then sign out and back in.':e.message)+'</li>'}

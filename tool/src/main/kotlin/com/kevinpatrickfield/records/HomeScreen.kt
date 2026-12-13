@@ -55,15 +55,7 @@ private val CLIENT_ID = stringPreferencesKey("client_id")
 private val REFRESH = stringPreferencesKey("refresh_token")
 private val TARGET = stringPreferencesKey("target")
 
-private const val LABEL = "Gondwana Records"
-private val FALLBACK_ARTISTS = listOf(
-    "GoGo Penguin", "Matthew Halsall", "Portico Quartet", "Mammal Hands", "Hania Rani",
-    "Chip Wickham", "Svaneborg Kardyb", "Jasmine Myra", "Sunda Arc", "Allysha Joy",
-    "Dwight Trible", "Caoilfhionn Rose", "Phil France", "Nat Birchall", "Ishmael Ensemble",
-)
-
-/** Whole discographies (full albums only) added alongside the label. */
-private val EXTRA_ARTISTS = listOf("Goth Babe", "Jaguar Sun", "Ólafur Arnalds", "Blanco White")
+private const val CRATE = "vinyl"
 
 private fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
     .replace(Regex("\\p{M}+"), "").lowercase().trim()
@@ -115,7 +107,7 @@ class HomeViewModel(
             refreshNow()
             if (firstShow && now.value?.isPlaying == true) bigCover.value = true
             firstShow = false
-            if (albums.value.isEmpty()) loadAlbums()
+            loadAlbums()
         }
         pollJob?.cancel()
         pollJob = viewModelScope.launch(Dispatchers.IO) {
@@ -153,65 +145,23 @@ class HomeViewModel(
         }
     }
 
+    /** The collection: albums with a song in the playlist named "Vinyl". */
     private suspend fun loadAlbums() {
         loading.value = true
-        status.value = null
-        val seen = HashSet<String>()
-        val found = ArrayList<Album>()
-        fun add(list: List<Album>) {
-            for (a in list) {
-                if (a.uri.isEmpty()) continue
-                if (a.albumType == "single" && a.totalTracks < 4) continue
-                if (seen.add((a.name + "|" + a.artistNames).lowercase())) found.add(a)
-            }
-            albums.value = found.sortedByDescending { it.releaseDate }
-        }
         try {
-            search("label:\"$LABEL\"", 1000, ::add)
-            if (found.size < 8) {
-                for (artist in FALLBACK_ARTISTS) search("artist:\"$artist\"", 20, ::add)
+            val crate = spotify.findPlaylist(CRATE, ::norm)
+            if (crate == null) {
+                albums.value = emptyList()
+                status.value = "Make a playlist called Vinyl in Spotify and add one song from each album you want here."
+                return
             }
-            for (name in EXTRA_ARTISTS) {
-                runCatching { addDiscography(name, ::add) }
-            }
-            albums.value = found.sortedByDescending { it.releaseDate }
-            if (found.isEmpty()) status.value = "Spotify returned no records."
+            val found = spotify.playlistAlbums(crate.id)
+            albums.value = found
+            status.value = if (found.isEmpty()) "Your Vinyl playlist is empty." else null
         } catch (e: Exception) {
             status.value = message(e)
         } finally {
             loading.value = false
-        }
-    }
-
-    private suspend fun search(query: String, max: Int, add: (List<Album>) -> Unit) {
-        var offset = 0
-        var limit = 50
-        while (offset < max) {
-            val page = try {
-                spotify.searchAlbums(query, limit, offset)
-            } catch (e: SpotifyException) {
-                if (e.status == 400 && limit > 10) { limit = 10; continue } else throw e
-            }
-            add(page.first)
-            if (!page.second || page.first.isEmpty()) break
-            offset += limit
-        }
-    }
-
-    private suspend fun addDiscography(name: String, add: (List<Album>) -> Unit) {
-        val artists = spotify.searchArtists(name)
-        val artist = artists.firstOrNull { norm(it.name) == norm(name) } ?: artists.firstOrNull() ?: return
-        var offset = 0
-        var limit = 50
-        while (offset < 500) {
-            val page = try {
-                spotify.artistAlbums(artist.id, limit, offset)
-            } catch (e: SpotifyException) {
-                if (e.status == 400 && limit > 10) { limit = 10; continue } else throw e
-            }
-            add(page.first.map { it.copy(albumType = "album") })
-            if (!page.second || page.first.isEmpty()) break
-            offset += limit
         }
     }
 

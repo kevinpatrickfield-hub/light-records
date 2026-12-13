@@ -73,6 +73,19 @@ internal data class TrackRef(val uri: String = "")
 internal data class TrackPage(val items: List<TrackRef?> = emptyList(), val next: String? = null)
 
 @Serializable
+data class PlaylistRef(val id: String = "", val name: String = "")
+
+@Serializable
+internal data class PlaylistPage(val items: List<PlaylistRef?> = emptyList(), val next: String? = null)
+
+/** A playlist entry. Spotify has called the inner object both "track" and "item". */
+@Serializable
+internal data class PlaylistEntry(val track: Track? = null, val item: Track? = null)
+
+@Serializable
+internal data class PlaylistEntryPage(val items: List<PlaylistEntry?> = emptyList(), val next: String? = null)
+
+@Serializable
 internal data class SearchResponse(val albums: AlbumPage? = null)
 
 @Serializable
@@ -185,6 +198,50 @@ class Spotify(
         val text = call(HttpMethod.Get, "/artists/${enc(artistId)}/albums?include_groups=album&limit=$limit&offset=$offset")
         val page = json.decodeFromString<AlbumPage>(text)
         return page.items.filterNotNull() to (page.next != null)
+    }
+
+    /** Follows Spotify's "next" links, dropping to 10 per page if 50 is refused. */
+    private suspend fun allPages(first: String, max: Int = 2000, each: (String) -> String?) {
+        var url: String? = first
+        var count = 0
+        while (url != null && count < max) {
+            val text = try {
+                call(HttpMethod.Get, url)
+            } catch (e: SpotifyException) {
+                if (e.status == 400 && url.contains("limit=50")) { url = url.replace("limit=50", "limit=10"); continue } else throw e
+            }
+            count++
+            url = each(text)?.removePrefix("https://api.spotify.com/v1")
+        }
+    }
+
+    suspend fun findPlaylist(nameNormalized: String, norm: (String) -> String): PlaylistRef? {
+        var found: PlaylistRef? = null
+        allPages("/me/playlists?limit=50") { text ->
+            val page = json.decodeFromString<PlaylistPage>(text)
+            found = found ?: page.items.filterNotNull().firstOrNull { norm(it.name) == nameNormalized }
+            if (found != null) null else page.next
+        }
+        return found
+    }
+
+    /** The albums of every song in a playlist, in playlist order, each once. */
+    suspend fun playlistAlbums(playlistId: String): List<Album> {
+        val out = LinkedHashMap<String, Album>()
+        val collect: (String) -> String? = { text ->
+            val page = json.decodeFromString<PlaylistEntryPage>(text)
+            page.items.filterNotNull().mapNotNull { (it.item ?: it.track)?.album }
+                .filter { it.id.isNotEmpty() }
+                .forEach { out.putIfAbsent(it.id, it) }
+            page.next
+        }
+        try {
+            allPages("/playlists/${enc(playlistId)}/items?limit=50", each = collect)
+        } catch (e: SpotifyException) {
+            if (e.status == 404 || e.status == 403) allPages("/playlists/${enc(playlistId)}/tracks?limit=50", each = collect)
+            else throw e
+        }
+        return out.values.toList()
     }
 
     suspend fun devices(): List<Device> =
