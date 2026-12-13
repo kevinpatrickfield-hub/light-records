@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -433,7 +434,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                 // Playing: only the cover and one small line. Tap the cover to pause; back for the shelf.
                 val back = currentSides
                 if (bigCover && track != null && flipped) {
-                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                    Box(Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 56.dp)) {
                         item {
                             LightText(
                                 nowLine,
@@ -475,6 +477,17 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 )
                             }
                         }
+                    }
+                    LightText(
+                        if (now?.isPlaying == true) "pause" else "play",
+                        LightTextVariant.Copy,
+                        underline = true,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 24.dp, bottom = 16.dp)
+                            .lightClickable { viewModel.control("toggle") }
+                            .padding(8.dp),
+                    )
                     }
                     return@Column
                 }
