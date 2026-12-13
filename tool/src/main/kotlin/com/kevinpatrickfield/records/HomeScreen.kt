@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
@@ -122,6 +121,8 @@ class HomeViewModel(
     val shelfMode = MutableStateFlow("grid")
     /** The record on the turntable, so the shelf can mark it. */
     val playingId = MutableStateFlow<String?>(null)
+    /** In the list: the artist whose albums are showing, or null for the artist index. */
+    val listArtist = MutableStateFlow<String?>(null)
     /** Covers for the shelf, by album id; only the most recent ones are kept. */
     val covers = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     private val coverCache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
@@ -175,7 +176,10 @@ class HomeViewModel(
 
     fun showNow() { bigCover.value = true }
 
+    fun showArtist(name: String?) { listArtist.value = name }
+
     fun setShelfMode(mode: String) {
+        listArtist.value = null
         shelfMode.value = mode
         viewModelScope.launch(Dispatchers.IO) { dataStore.edit { it[SHELF] = mode } }
     }
@@ -420,6 +424,7 @@ class HomeViewModel(
         if (flipped.value) { flipped.value = false; return true }
         if (bigCover.value) { bigCover.value = false; return true }
         if (selected.value != null) { selected.value = null; status.value = null; return true }
+        if (listArtist.value != null) { listArtist.value = null; return true }
         return false
     }
 
@@ -743,9 +748,20 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                 val playingId by viewModel.playingId.collectAsState()
                 val holdToSwitch = Modifier.pointerInput(mode) {
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val released = withTimeoutOrNull(7000) { waitForUpOrCancellation(PointerEventPass.Initial) }
-                        if (released == null) viewModel.setShelfMode(if (mode == "list") "grid" else "list")
+                        // Only a finger held still for the whole 7 seconds counts; scrolling or lifting never does.
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        var interrupted = false
+                        val ended = withTimeoutOrNull(7000L) {
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val ch = ev.changes.firstOrNull { it.id == down.id }
+                                if (ch == null || !ch.pressed ||
+                                    (ch.position - down.position).getDistance() > viewConfiguration.touchSlop
+                                ) { interrupted = true; break }
+                            }
+                            true
+                        }
+                        if (ended == null && !interrupted) viewModel.setShelfMode(if (mode == "list") "grid" else "list")
                     }
                 }
                 status?.let {
@@ -779,28 +795,49 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                         }
                     }
                     else -> {
+                        val artist by viewModel.listArtist.collectAsState()
+                        val byArtist = albums.groupBy { shelfArtist(it) }
                         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp).then(holdToSwitch)) {
-                            items(albums, key = { it.uri }) { album ->
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .lightClickable { if (album.id == playingId) viewModel.showNow() else viewModel.open(album) }
-                                        .padding(vertical = 10.dp)
-                                ) {
-                                    LightText(album.name, LightTextVariant.Copy)
-                                    LightText(album.artistNames, LightTextVariant.Detail, lighten = true)
+                            val chosen = artist
+                            if (chosen == null) {
+                                // Artists, A to Z ("The" ignored).
+                                val names = byArtist.keys.sortedBy { norm(it).removePrefix("the ") }
+                                items(names, key = { "artist/$it" }) { name ->
+                                    LightText(
+                                        name,
+                                        LightTextVariant.Copy,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .lightClickable { viewModel.showArtist(name) }
+                                            .padding(vertical = 12.dp),
+                                    )
                                 }
-                            }
-                            item {
-                                LightText(
-                                    if (target == "app") "plays in: Spotify app (lossless)" else "plays in: Vinyl page",
-                                    LightTextVariant.Detail,
-                                    underline = true,
-                                    lighten = true,
-                                    modifier = Modifier
-                                        .padding(vertical = 24.dp)
-                                        .lightClickable { viewModel.toggleTarget() },
-                                )
+                                item {
+                                    LightText(
+                                        if (target == "app") "plays in: Spotify app (lossless)" else "plays in: Vinyl page",
+                                        LightTextVariant.Detail,
+                                        underline = true,
+                                        lighten = true,
+                                        modifier = Modifier
+                                            .padding(vertical = 24.dp)
+                                            .lightClickable { viewModel.toggleTarget() },
+                                    )
+                                }
+                            } else {
+                                item {
+                                    LightText(chosen, LightTextVariant.Subheading, modifier = Modifier.padding(bottom = 8.dp))
+                                }
+                                items(byArtist[chosen].orEmpty(), key = { it.uri }) { album ->
+                                    Column(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .lightClickable { if (album.id == playingId) viewModel.showNow() else viewModel.open(album) }
+                                            .padding(vertical = 10.dp)
+                                    ) {
+                                        LightText(album.name, LightTextVariant.Copy, lighten = album.id != playingId && playingId != null)
+                                        if (album.year.isNotBlank()) LightText(album.year, LightTextVariant.Detail, lighten = true)
+                                    }
+                                }
                             }
                         }
                     }
@@ -809,6 +846,10 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         }
     }
 }
+
+/** Who a record is filed under in the list: its main artist, or "Playlists". */
+private fun shelfArtist(a: Album): String =
+    if (a.playlistId.isNotEmpty()) "Playlists" else a.artists.firstOrNull()?.name?.takeIf { it.isNotBlank() } ?: a.artistNames
 
 /** A record on the shelf: its cover, or its name while the cover loads. */
 @Composable
