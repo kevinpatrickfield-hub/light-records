@@ -64,7 +64,7 @@ class HomeViewModel(
     val status = MutableStateFlow<String?>(null)
     val now = MutableStateFlow<PlayerState?>(null)
     /** "page" = the Records page on the laptop, "app" = the Spotify desktop app (lossless). */
-    val target = MutableStateFlow("page")
+    val target = MutableStateFlow("app")
 
     private val spotify = Spotify(
         loadKey = {
@@ -81,7 +81,7 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             importKeyFile()
             val p = dataStore.data.first()
-            target.value = p[TARGET] ?: "page"
+            target.value = p[TARGET] ?: "app"
             val ok = p[CLIENT_ID] != null && p[REFRESH] != null
             hasKey.value = ok
             if (!ok) return@launch
