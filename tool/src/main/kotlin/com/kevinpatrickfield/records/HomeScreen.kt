@@ -82,7 +82,7 @@ class HomeViewModel(
     val cover = MutableStateFlow<ImageBitmap?>(null)
     /** The record pulled out to choose a side, its two sides (track URIs) and its cover. */
     val selected = MutableStateFlow<Album?>(null)
-    val sides = MutableStateFlow<List<List<String>>?>(null)
+    val sides = MutableStateFlow<List<List<Song>>?>(null)
     val selectedCover = MutableStateFlow<ImageBitmap?>(null)
     val bigCover = MutableStateFlow(false)
     private var coverUrl: String? = null
@@ -91,6 +91,9 @@ class HomeViewModel(
     /** What is on the turntable: the record (album or playlist) and the songs of the side playing. */
     private var currentRecord: Album? = null
     private var currentUris: Set<String> = emptySet()
+    /** Both sides of the record on the turntable, for the back of the sleeve. */
+    val currentSides = MutableStateFlow<List<List<Song>>?>(null)
+    val flipped = MutableStateFlow(false)
     val nowLine = MutableStateFlow("")
     val volume = MutableStateFlow<Int?>(null)
     private var volumeJob: Job? = null
@@ -134,6 +137,28 @@ class HomeViewModel(
     }
 
     fun showNow() { bigCover.value = true }
+
+    /** Tap the cover: flip to the back of the sleeve when we know the record's sides, otherwise pause. */
+    fun tapCover() {
+        if (currentSides.value != null) flipped.value = !flipped.value else control("toggle")
+    }
+
+    /** A song on the back of the sleeve: the playing one pauses or resumes; any other plays from there. */
+    fun playSong(sideIndex: Int, song: Song) {
+        if (now.value?.item?.uri == song.uri) { control("toggle"); return }
+        val side = currentSides.value?.getOrNull(sideIndex) ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val pick = pickDevice() ?: run { status.value = "Open Spotify on the laptop first."; return@launch }
+                spotify.playTracks(pick.id!!, side.map { it.uri }, song.uri)
+                currentUris = side.map { it.uri }.toSet()
+                delay(900)
+                refreshNow()
+            } catch (e: Exception) {
+                status.value = message(e)
+            }
+        }
+    }
 
     fun nudgeVolume(delta: Int) {
         val v = ((volume.value ?: 50) + delta).coerceIn(0, 100)
@@ -229,6 +254,7 @@ class HomeViewModel(
     }
 
     override fun onBackPressed(): Boolean {
+        if (flipped.value) { flipped.value = false; return true }
         if (bigCover.value) { bigCover.value = false; return true }
         if (selected.value != null) { selected.value = null; status.value = null; return true }
         return false
@@ -245,7 +271,8 @@ class HomeViewModel(
 
     fun playSide(index: Int) {
         val album = selected.value ?: return
-        val tracks = sides.value?.getOrNull(index) ?: return
+        val allSides = sides.value ?: return
+        val tracks = allSides.getOrNull(index) ?: return
         val side = ('A' + index).toString()
         viewModelScope.launch(Dispatchers.IO) {
             status.value = "Putting on side $side…"
@@ -256,9 +283,11 @@ class HomeViewModel(
                     else "Open the Records page on the laptop first."
                     return@launch
                 }
-                spotify.playTracks(pick.id!!, tracks)
+                spotify.playTracks(pick.id!!, tracks.map { it.uri })
                 currentRecord = album
-                currentUris = tracks.toSet()
+                currentUris = tracks.map { it.uri }.toSet()
+                currentSides.value = allSides
+                flipped.value = false
                 status.value = "${album.name}, side $side"
                 selected.value = null
                 delay(1200)
@@ -362,6 +391,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val selectedCover by viewModel.selectedCover.collectAsState()
         val nowLine by viewModel.nowLine.collectAsState()
         val volume by viewModel.volume.collectAsState()
+        val flipped by viewModel.flipped.collectAsState()
+        val currentSides by viewModel.currentSides.collectAsState()
 
         LightTheme(colors = themeColors) {
             Column(
@@ -389,6 +420,48 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                 val art = cover
 
                 // Playing: only the cover and one small line. Tap the cover to pause; back for the shelf.
+                val back = currentSides
+                if (bigCover && track != null && flipped && back != null) {
+                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                        item {
+                            LightText(
+                                nowLine,
+                                LightTextVariant.Micro,
+                                lighten = true,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().lightClickable { viewModel.tapCover() }.padding(bottom = 8.dp),
+                            )
+                        }
+                        back.forEachIndexed { si, songs ->
+                            item {
+                                LightText(
+                                    "side ${'A' + si}",
+                                    LightTextVariant.Micro,
+                                    lighten = true,
+                                    modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
+                                )
+                            }
+                            items(songs, key = { "$si/${it.uri}" }) { song ->
+                                val playing = song.uri == track.uri
+                                LightText(
+                                    song.name,
+                                    LightTextVariant.Copy,
+                                    lighten = !playing,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .alpha(if (playing) 1f else 0.4f)
+                                        .lightClickable { viewModel.playSong(si, song) }
+                                        .padding(vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                    return@Column
+                }
+
                 if (bigCover && track != null) {
                     Column(
                         Modifier.fillMaxSize().padding(horizontal = 24.dp),
@@ -403,7 +476,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
                                     .alpha(if (paused) 0.45f else 1f)
-                                    .lightClickable { viewModel.control("toggle") },
+                                    .lightClickable { viewModel.tapCover() },
                             )
                         }
                         LightText(

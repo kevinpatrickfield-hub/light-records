@@ -69,7 +69,10 @@ internal data class ArtistPage(val items: List<ArtistItem?> = emptyList())
 internal data class ArtistSearchResponse(val artists: ArtistPage? = null)
 
 @Serializable
-internal data class TrackRef(val uri: String = "")
+internal data class TrackRef(val uri: String = "", val name: String = "")
+
+/** One song on a side: its Spotify URI and title. */
+data class Song(val uri: String, val name: String)
 
 @Serializable
 internal data class TrackPage(val items: List<TrackRef?> = emptyList(), val next: String? = null)
@@ -235,14 +238,14 @@ class Spotify(
         return out
     }
 
-    /** Every song in a playlist, in order, as Spotify URIs. */
-    suspend fun playlistTrackUris(playlistId: String): List<String> {
-        val out = ArrayList<String>()
+    /** Every song in a playlist, in order. */
+    suspend fun playlistTrackUris(playlistId: String): List<Song> {
+        val out = ArrayList<Song>()
         val collect: (String) -> String? = { text ->
             val page = json.decodeFromString<PlaylistEntryPage>(text)
-            page.items.filterNotNull().mapNotNull { (it.item ?: it.track)?.uri }
-                .filter { it.startsWith("spotify:track:") }
-                .forEach { out.add(it) }
+            page.items.filterNotNull().mapNotNull { it.item ?: it.track }
+                .filter { it.uri.startsWith("spotify:track:") }
+                .forEach { out.add(Song(it.uri, it.name)) }
             page.next
         }
         try {
@@ -289,9 +292,9 @@ class Spotify(
         )
     }
 
-    /** Every track on an album, in order, as Spotify URIs. */
-    suspend fun albumTracks(albumId: String): List<String> {
-        val out = ArrayList<String>()
+    /** Every song on an album, in order. */
+    suspend fun albumTracks(albumId: String): List<Song> {
+        val out = ArrayList<Song>()
         var limit = 50
         while (out.size < 400) {
             val page = try {
@@ -301,18 +304,19 @@ class Spotify(
             } catch (e: SpotifyException) {
                 if (e.status == 400 && limit > 10) { limit = 10; continue } else throw e
             }
-            val uris = page.items.filterNotNull().map { it.uri }.filter { it.isNotEmpty() }
-            out.addAll(uris)
-            if (page.next == null || uris.isEmpty()) break
+            val songs = page.items.filterNotNull().filter { it.uri.isNotEmpty() }.map { Song(it.uri, it.name) }
+            out.addAll(songs)
+            if (page.next == null || songs.isEmpty()) break
         }
         return out
     }
 
     /** Plays exactly these tracks in order, then stops, like one side of a record. */
-    suspend fun playTracks(deviceId: String, uris: List<String>) {
+    suspend fun playTracks(deviceId: String, uris: List<String>, startUri: String? = null) {
         runCatching { call(HttpMethod.Put, "/me/player/shuffle?state=false&device_id=${enc(deviceId)}") }
         val list = uris.joinToString(",", "[", "]") { "\"" + it + "\"" }
-        call(HttpMethod.Put, "/me/player/play?device_id=${enc(deviceId)}", """{"uris":$list,"position_ms":0}""")
+        val offset = if (startUri != null) ""","offset":{"uri":"$startUri"}""" else ""
+        call(HttpMethod.Put, "/me/player/play?device_id=${enc(deviceId)}", """{"uris":$list$offset,"position_ms":0}""")
     }
 
     suspend fun state(): PlayerState? {
