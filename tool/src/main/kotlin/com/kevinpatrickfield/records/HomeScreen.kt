@@ -207,13 +207,12 @@ class HomeViewModel(
     /** A song on the back of the sleeve: the playing one pauses or resumes; any other plays from there. */
     fun playSong(sideIndex: Int, song: Song) {
         if (now.value?.item?.uri == song.uri) { control("toggle"); return }
-        val all = currentSides.value?.flatten() ?: return
+        val side = currentSides.value?.getOrNull(sideIndex) ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val pick = pickDevice() ?: run { status.value = "Open Spotify on the laptop first."; return@launch }
-                val uris = all.map { it.uri }
-                gentleSwitch { spotify.playTracks(pick.id!!, uris, song.uri) }
-                currentUris = uris.toSet()
+                gentleSwitch { spotify.playTracks(pick.id!!, side.map { it.uri }, song.uri) }
+                currentUris = side.map { it.uri }.toSet()
                 delay(900)
                 refreshNow()
             } catch (e: Exception) {
@@ -295,32 +294,20 @@ class HomeViewModel(
         }
     }
 
-    /** Tap a record: it goes on, from the first song, and plays through to the end. */
     fun open(album: Album) {
+        selected.value = album
+        sides.value = null
+        selectedCover.value = null
+        status.value = null
         viewModelScope.launch(Dispatchers.IO) {
-            status.value = "…"
+            launch { selectedCover.value = loadImage(album.images.maxByOrNull { it.width ?: 0 }?.url) }
             try {
-                val songs = if (album.playlistId.isNotEmpty()) spotify.playlistTrackUris(album.playlistId)
+                val tracks = if (album.playlistId.isNotEmpty()) spotify.playlistTrackUris(album.playlistId)
                 else spotify.albumTracks(album.id)
-                if (songs.isEmpty()) { status.value = "No songs on that record."; return@launch }
-                val pick = pickDevice()
-                if (pick == null) {
-                    status.value = if (target.value == "app") "Open Spotify on the laptop first."
-                    else "Open the Vinyl page on the laptop first."
-                    return@launch
+                val half = (tracks.size + 1) / 2
+                if (selected.value?.id == album.id) {
+                    sides.value = if (tracks.size < 2) listOf(tracks) else listOf(tracks.take(half), tracks.drop(half))
                 }
-                val half = (songs.size + 1) / 2
-                val uris = songs.map { it.uri }
-                gentleSwitch { spotify.playTracks(pick.id!!, uris) }
-                currentRecord = album
-                currentUris = uris.toSet()
-                currentSides.value = if (songs.size < 2) listOf(songs) else listOf(songs.take(half), songs.drop(half))
-                derivedFor = album.id
-                flipped.value = false
-                status.value = null
-                bigCover.value = true
-                delay(1200)
-                refreshNow()
             } catch (e: Exception) {
                 status.value = message(e)
             }
@@ -341,6 +328,36 @@ class HomeViewModel(
         } else {
             devices.firstOrNull { it.name == PAGE_DEVICE }
         } ?: devices.firstOrNull { it.isActive } ?: devices.firstOrNull()
+    }
+
+    fun playSide(index: Int) {
+        val album = selected.value ?: return
+        val allSides = sides.value ?: return
+        val tracks = allSides.getOrNull(index) ?: return
+        val side = ('A' + index).toString()
+        viewModelScope.launch(Dispatchers.IO) {
+            status.value = "Putting on side $side…"
+            try {
+                val pick = pickDevice()
+                if (pick == null) {
+                    status.value = if (target.value == "app") "Open Spotify on the laptop first."
+                    else "Open the Records page on the laptop first."
+                    return@launch
+                }
+                gentleSwitch { spotify.playTracks(pick.id!!, tracks.map { it.uri }) }
+                currentRecord = album
+                currentUris = tracks.map { it.uri }.toSet()
+                currentSides.value = allSides
+                flipped.value = false
+                status.value = "${album.name}, side $side"
+                selected.value = null
+                delay(1200)
+                refreshNow()
+                bigCover.value = true
+            } catch (e: Exception) {
+                status.value = message(e)
+            }
+        }
     }
 
     private suspend fun loadImage(url: String?): ImageBitmap? = url?.let { u ->
@@ -557,6 +574,40 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                     return@Column
                 }
 
+                // A record pulled out: choose a side.
+                val sel = selected
+                if (sel != null) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                        selectedCover?.let {
+                            CoverArt(it, Modifier.fillMaxWidth(0.62f).aspectRatio(1f))
+                        }
+                        LightText(
+                            listOf(sel.artistNames, sel.name).filter { it.isNotBlank() }.joinToString(" — "),
+                            LightTextVariant.Detail,
+                            lighten = true,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                        status?.let { LightText(it, LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 8.dp)) }
+                        val sd = sides
+                        if (sd == null) {
+                            LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(top = 16.dp))
+                        } else {
+                            sd.forEachIndexed { i, _ ->
+                                LightText(
+                                    "side ${'A' + i}",
+                                    LightTextVariant.Copy,
+                                    underline = true,
+                                    modifier = Modifier
+                                        .padding(top = 16.dp)
+                                        .lightClickable { viewModel.playSide(i) },
+                                )
+                            }
+                        }
+                    }
+                    return@Column
+                }
 
                 // The shelf.
                 if (track != null) {

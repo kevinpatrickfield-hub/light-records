@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v16</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v14</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -208,7 +208,7 @@ async function loadSides(a){
 }
 
 /* playback */
-async function play(a,uris,startUri){
+async function play(a,uris){
   try{player?.activateElement?.()}catch(e){}
   openCover(a.img);
   try{
@@ -218,7 +218,7 @@ async function play(a,uris,startUri){
       if(!p){const seen=(d?.devices||[]).map(x=>x.name).join(', ')||'none';throw new Error((via==='app'?'Spotify can’t see your Spotify app yet. In the app, play any song for a second, then try again.':'No Spotify player found. Open Spotify on this laptop, then try again.')+' (Players Spotify sees: '+seen+')')}dev=p.id}
     let back=null;if(st&&!st.paused&&vol!=null)back=await fade(vol,0);
     try{await api('/me/player/shuffle?state=false&device_id='+encodeURIComponent(dev),{method:'PUT'})}catch(e){}
-    await api('/me/player/play?device_id='+encodeURIComponent(dev),{method:'PUT',body:JSON.stringify(startUri?{uris,offset:{uri:startUri},position_ms:0}:{uris,position_ms:0})});
+    await api('/me/player/play?device_id='+encodeURIComponent(dev),{method:'PUT',body:JSON.stringify({uris,position_ms:0})});
     if(back!=null){await sleep(400);await setVol(back)}
     playingUri=a.uri;current={rec:a,uris:new Set(uris)};openId=null;render();$('#nowbtn').hidden=false;
     if(dev!==deviceId)startPolling();
@@ -294,11 +294,13 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('#app').hidden&&$('#cover').hidden)load().catch(()=>{})});
 $('#list').addEventListener('click',async e=>{
   const sb=e.target.closest('[data-side]');
-  if(sb){const a=albums.find(x=>x.id===openId);if(a){const sd=sideCache[a.id];play(a,sd.flat(),sd[+sb.dataset.side][0])}return}
+  if(sb){const a=albums.find(x=>x.id===openId);if(a)play(a,sideCache[a.id][+sb.dataset.side]);return}
   const b=e.target.closest('[data-i]');if(!b)return;
   const a=albums[+b.dataset.i];
-  try{await loadSides(a)}catch(err){toast(err.message);return}
-  play(a,sideCache[a.id].flat());
+  if(openId===a.id){openId=null;render();return}
+  openId=a.id;render();
+  try{await loadSides(a)}catch(err){toast(err.message)}
+  if(openId===a.id)render();
 });
 function viaLabel(){$('#via').textContent=via==='app'?'Playing in: Spotify app (lossless)':'Playing in: this page'}
 $('#via').addEventListener('click',()=>{via=via==='app'?'page':'app';LS.set('rs_via',via);viaLabel()});
