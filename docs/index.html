@@ -66,7 +66,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span>Records <small style="font-size:12px;color:#555">v7</small></span><button id="nowbtn" hidden>Now playing</button></div>
+  <div class="head"><span>Records <small style="font-size:12px;color:#555">v8</small></span><button id="nowbtn" hidden>Now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -249,7 +249,12 @@ async function ctl(k){
 }
 
 /* full-screen cover */
-function setArt(u){if($('#art').getAttribute('src')!==u){$('#art').src=u}}
+function hiRes(u){return /ab67616d0000b273/.test(u)?u.replace('ab67616d0000b273','ab67616d000082c1'):null}
+function setArt(u){
+  if(!u||setArt.last===u)return;setArt.last=u;$('#art').src=u;
+  const h=hiRes(u);if(!h)return;
+  const im=new Image();im.onload=()=>{if(setArt.last===u&&im.naturalWidth>640)$('#art').src=h};im.src=h;
+}
 function openCover(img){if(img)setArt(img);$('#cover').hidden=false;wake();document.documentElement.requestFullscreen?.().catch(()=>{})}
 function closeCover(){$('#cover').hidden=true;if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{})}
 function wake(){const c=$('#cover');c.classList.add('ui');clearTimeout(uiT);uiT=setTimeout(()=>c.classList.remove('ui'),2500)}
