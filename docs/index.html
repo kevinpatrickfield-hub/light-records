@@ -66,7 +66,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span>Records <small style="font-size:12px;color:#555">v8</small></span><button id="nowbtn" hidden>Now playing</button></div>
+  <div class="head"><span>Records <small style="font-size:12px;color:#555">v9</small></span><button id="nowbtn" hidden>Now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -87,7 +87,7 @@ code{overflow-wrap:anywhere;color:#fff}
 <div id="cover" hidden>
   <img id="art" alt="Album cover">
   <div id="cui"><div class="tx"><div class="t" id="nt"></div><div class="a" id="na"></div></div>
-    <button data-c="prev">Back</button><button data-c="toggle" id="pp">Pause</button><button data-c="next">Next</button><button id="tolist">Records</button></div>
+    <button data-c="toggle" id="pp">Pause</button><button id="tolist">Records</button></div>
 </div>
 <div id="toast" role="status"></div>
 <style>
@@ -210,7 +210,8 @@ async function play(a){
     if(!dev){const d=await api('/me/player/devices');const l=(d?.devices||[]).filter(x=>x.id!==deviceId);
       const p=(via==='app'&&l.find(x=>x.type==='Computer'))||l.find(x=>x.is_active)||l[0];
       if(!p){const seen=(d?.devices||[]).map(x=>x.name).join(', ')||'none';throw new Error((via==='app'?'Spotify can’t see your Spotify app yet. In the app, play any song for a second, then try again.':'No Spotify player found. Open Spotify on this laptop, then try again.')+' (Players Spotify sees: '+seen+')')}dev=p.id}
-    await api('/me/player/play?device_id='+encodeURIComponent(dev),{method:'PUT',body:JSON.stringify({context_uri:a.uri})});
+    try{await api('/me/player/shuffle?state=false&device_id='+encodeURIComponent(dev),{method:'PUT'})}catch(e){}
+    await api('/me/player/play?device_id='+encodeURIComponent(dev),{method:'PUT',body:JSON.stringify({context_uri:a.uri,offset:{position:0},position_ms:0})});
     playingUri=a.uri;render();$('#nowbtn').hidden=false;
     if(dev!==deviceId)startPolling();
   }catch(e){toast(e.status===403?'Spotify only lets outside apps play music on Premium accounts.':e.message);closeCover()}
@@ -267,8 +268,6 @@ document.addEventListener('keydown',e=>{
   if($('#cover').hidden)return;
   if(e.key==='Escape')closeCover();
   else if(e.key===' '){e.preventDefault();ctl('toggle');wake()}
-  else if(e.key==='ArrowRight'){ctl('next');wake()}
-  else if(e.key==='ArrowLeft'){ctl('prev');wake()}
 });
 
 /* list + settings */

@@ -344,9 +344,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                         LightText(track.name, LightTextVariant.Copy, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
                         LightText(track.artists.joinToString(", ") { it.name }, LightTextVariant.Detail, lighten = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(Modifier.padding(top = 10.dp)) {
-                            ControlText("back") { viewModel.control("prev") }
                             ControlText(if (now?.isPlaying == true) "pause" else "play") { viewModel.control("toggle") }
-                            ControlText("next") { viewModel.control("next") }
                         }
                     }
                     return@Column
@@ -372,9 +370,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                             overflow = TextOverflow.Ellipsis,
                         )
                         Row(Modifier.padding(top = 8.dp)) {
-                            ControlText("back") { viewModel.control("prev") }
                             ControlText(if (now?.isPlaying == true) "pause" else "play") { viewModel.control("toggle") }
-                            ControlText("next") { viewModel.control("next") }
                         }
                     }
                     }

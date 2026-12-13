@@ -185,7 +185,12 @@ class Spotify(
         json.decodeFromString<DevicesResponse>(call(HttpMethod.Get, "/me/player/devices")).devices
 
     suspend fun playAlbum(deviceId: String, albumUri: String) {
-        call(HttpMethod.Put, "/me/player/play?device_id=${enc(deviceId)}", """{"context_uri":"$albumUri"}""")
+        runCatching { call(HttpMethod.Put, "/me/player/shuffle?state=false&device_id=${enc(deviceId)}") }
+        call(
+            HttpMethod.Put,
+            "/me/player/play?device_id=${enc(deviceId)}",
+            """{"context_uri":"$albumUri","offset":{"position":0},"position_ms":0}""",
+        )
     }
 
     suspend fun state(): PlayerState? {
