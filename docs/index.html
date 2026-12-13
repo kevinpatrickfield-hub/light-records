@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Records</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#fff;--mute:#8a8a8a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;padding-bottom:60px;background:var(--bg);color:var(--ink);font:18px/1.4 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+a{color:var(--ink)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.wrap{max-width:760px;margin:auto;padding:56px 28px 80px}
+.head{color:var(--mute);font-size:16px;margin:0 0 36px;display:flex;gap:20px;align-items:baseline}
+.head span{margin-right:auto}
+.gate h1{font-weight:400;font-size:34px;line-height:1.15;margin:0 0 24px}
+.gate p,.gate li{color:#ccc}
+.gate ol{padding-left:22px}.gate li{margin-bottom:14px}
+.line{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:24px}
+.line input{flex:1;min-width:220px;min-height:48px;border-bottom:1px solid #555;font-size:18px;cursor:text}
+.go{min-height:48px;font-size:20px;text-decoration:underline;text-underline-offset:6px}
+code{overflow-wrap:anywhere;color:#fff}
+</style>
+<main class="wrap gate">
+  <section class="screen" id="needweb" hidden>
+    <h1>This page needs a web address.</h1>
+    <p>Put it in a folder, drag the folder onto <a href="https://app.netlify.com/drop">app.netlify.com/drop</a>, and open the .netlify.app link it gives you.</p>
+  </section>
+  <section class="screen" id="setup" hidden>
+    <h1>Connect Spotify</h1>
+    <ol>
+      <li>In your app at <a href="https://developer.spotify.com/dashboard">developer.spotify.com/dashboard</a>, open Settings → Edit.</li>
+      <li>Under Redirect URIs add exactly <code id="redir"></code> then Add, then Save.</li>
+      <li>Tick Web API and Web Playback SDK.</li>
+      <li>Paste the Client ID below.</li>
+    </ol>
+    <form class="line" id="cidform"><input id="cid" placeholder="Client ID" autocomplete="off" spellcheck="false" aria-label="Client ID"><button class="go">Sign in</button></form>
+  </section>
+  <section class="screen" id="connect" hidden>
+    <h1>Records</h1>
+    <div class="line"><button class="go" id="login">Sign in with Spotify</button><button class="go" id="reset" style="color:var(--mute)">Change Client ID</button></div>
+  </section>
+</main>
+
+<style>
+#list{list-style:none;margin:0;padding:0}
+#list li button{display:block;width:100%;padding:12px 0;font-size:30px;line-height:1.15;font-weight:400}
+#list li button small{display:block;font-size:16px;color:var(--mute);margin-top:4px}
+#list li button:hover,#list li button:focus-visible{outline:0;color:var(--ink)}
+#list li button.dim{color:#5a5a5a}
+#list li button.dim small{color:#444}
+#list li button.on::before{content:"● ";font-size:16px;vertical-align:middle}
+.foot{margin:-20px 0 40px;display:flex;flex-wrap:wrap;gap:24px;font-size:16px;color:var(--mute)}
+.foot button{text-decoration:underline;text-underline-offset:5px}
+.msg{color:var(--mute)}
+@media(max-width:520px){#list li button{font-size:24px}}
+</style>
+<div class="screen wrap" id="app" hidden>
+  <div class="head"><span>Records <small style="font-size:12px;color:#555">v7</small></span><button id="nowbtn" hidden>Now playing</button></div>
+  <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
+  <ul id="list"><li class="msg">Loading…</li></ul>
+</div>
+
+<style>
+#cover{position:fixed;inset:0;z-index:20;background:#000;overflow:hidden;cursor:none}
+#cover.ui{cursor:default}
+#art{position:absolute;left:50%;top:50%;width:min(100vw,100vh);height:min(100vw,100vh);transform:translate(-50%,-50%);object-fit:cover}
+#cui{position:absolute;left:0;right:0;bottom:0;padding:60px 32px 28px;background:linear-gradient(#0000,#000c);display:flex;align-items:end;gap:28px;opacity:0;transition:opacity .4s}
+#cover.ui #cui{opacity:1}
+#cui .tx{flex:1}
+#cui .t{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cui .a{font-size:16px;color:#bbb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cui button{font-size:18px;min-height:44px;text-decoration:underline;text-underline-offset:5px}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);max-width:min(90vw,560px);padding:12px 18px;background:#fff;color:#000;font-size:16px;z-index:60;opacity:0;transition:opacity .3s;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+<div id="cover" hidden>
+  <img id="art" alt="Album cover">
+  <div id="cui"><div class="tx"><div class="t" id="nt"></div><div class="a" id="na"></div></div>
+    <button data-c="prev">Back</button><button data-c="toggle" id="pp">Pause</button><button data-c="next">Next</button><button id="tolist">Records</button></div>
+</div>
+<div id="toast" role="status"></div>
+<style>
+#keybox{position:fixed;inset:0;z-index:40;background:#000;display:grid;place-items:center;padding:28px}
+#keybox div{max-width:620px}
+#keybox h2{font-weight:400;font-size:32px;margin:0 0 18px}
+#keybox p,#keybox li{color:#ccc}
+#keybox a,#keybox button{font-size:20px;text-decoration:underline;text-underline-offset:6px;margin-right:24px}
+</style>
+<div id="keybox" hidden><div>
+  <h2>Phone key</h2>
+  <p>Your browser should have downloaded <b>records-key.txt</b>. If not, <a id="keydl" download="records-key.txt" href="#">download it here</a>.</p>
+  <ol>
+    <li>Plug the Light Phone into this laptop.</li>
+    <li>On the phone: Settings → Developer → Tool Manager. Open the address it shows here in your browser and type the pairing code.</li>
+    <li>Choose Records → Spotify key, and upload records-key.txt.</li>
+    <li>Open Records on the phone.</li>
+  </ol>
+  <p>Keep this file private: it lets the phone control your Spotify. Delete it from Downloads once it's uploaded.</p>
+  <button id="keyclose">Done</button>
+</div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const J=s=>{try{return JSON.parse(s)}catch(e){return null}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cssUrl=u=>u?`url("${String(u).replace(/["\\\n]/g,'')}")`:'';
+const b64=a=>btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const REDIRECT=location.origin+location.pathname;
+const SCOPES='streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state';
+const TOKEN_URL='https://accounts.spotify.com/api/token';
+const LABEL='Gondwana Records';
+const EXTRA=['Goth Babe','Jaguar Sun','Ólafur Arnalds','Blanco White'];
+const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const ARTISTS=['GoGo Penguin','Matthew Halsall','Portico Quartet','Mammal Hands','Hania Rani','Chip Wickham','Svaneborg Kardyb','Jasmine Myra','Sunda Arc','Allysha Joy','Dwight Trible','Caoilfhionn Rose','Phil France','Nat Birchall','Ishmael Ensemble','Noya Rao','Vega Trails'];
+
+let cid=LS.get('rs_cid'),albums=[],playingUri=null,deviceId=null,player=null,st=null,polling=null,uiT=null,via=LS.get('rs_via')||'app';
+
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),6000)}
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.hidden=s.id!==id)}
+
+/* sign-in (PKCE) */
+async function login(state){
+  const v=b64(crypto.getRandomValues(new Uint8Array(64)));LS.set('rs_ver',v);
+  const c=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))));
+  location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({response_type:'code',client_id:cid,scope:SCOPES,redirect_uri:REDIRECT,code_challenge_method:'S256',code_challenge:c,state:typeof state==='string'?state:'page'});
+}
+function saveTok(d,old){LS.set('rs_tok',JSON.stringify({access:d.access_token,refresh:d.refresh_token||old,exp:Date.now()+d.expires_in*1000}))}
+async function exchange(code){
+  const r=await fetch(TOKEN_URL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:REDIRECT,client_id:cid,code_verifier:LS.get('rs_ver')||''})});
+  if(!r.ok)throw new Error('Spotify sign-in failed. Check the Client ID and the redirect address.');
+  const d=await r.json();LS.del('rs_ver');return d;
+}
+async function token(){
+  const t=J(LS.get('rs_tok'));if(!t)return null;
+  if(Date.now()<t.exp-60000)return t.access;
+  const r=await fetch(TOKEN_URL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:t.refresh,client_id:cid})});
+  if(!r.ok){LS.del('rs_tok');show('connect');return null}
+  const d=await r.json();saveTok(d,t.refresh);return d.access_token;
+}
+async function api(path,o={},retry=true){
+  const tk=await token();if(!tk)throw new Error('Please sign in again.');
+  const r=await fetch('https://api.spotify.com/v1'+path,{...o,headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json'}});
+  if(r.status===401&&retry){const t=J(LS.get('rs_tok'));if(t){t.exp=0;LS.set('rs_tok',JSON.stringify(t))}return api(path,o,false)}
+  if(r.status===429&&retry){await sleep((+r.headers.get('Retry-After')||2)*1000);return api(path,o,false)}
+  const txt=await r.text(),d=txt?J(txt):null;
+  if(!r.ok){const e=new Error(d?.error?.message||('Spotify error '+r.status));e.status=r.status;throw e}
+  return d;
+}
+
+/* records */
+const seen=new Set();
+function add(a){
+  if(!a||!a.id)return;
+  if(a.album_type==='single'&&(a.total_tracks||0)<4)return;
+  const artist=(a.artists||[]).map(x=>x.name).join(', '),k=(a.name+'|'+artist).toLowerCase();
+  if(seen.has(k))return;seen.add(k);
+  albums.push({uri:a.uri,name:a.name,artist,date:a.release_date||'',img:(a.images?.[0]||{}).url||''});
+}
+async function search(q,max){
+  let off=0,lim=50;
+  while(off<max){
+    let d;
+    try{d=await api('/search?'+new URLSearchParams({type:'album',q,limit:lim,offset:off}))}
+    catch(e){if(e.status===400&&lim>10){lim=10;continue}throw e}
+    const items=d?.albums?.items||[];items.forEach(add);render();
+    if(!d?.albums?.next||!items.length)break;off+=lim;
+  }
+}
+async function artistAlbums(name){
+  const d=await api('/search?'+new URLSearchParams({type:'artist',q:name,limit:5}));
+  const items=d?.artists?.items||[],a=items.find(x=>norm(x.name)===norm(name))||items[0];if(!a)return;
+  let url=`/artists/${a.id}/albums?include_groups=album&limit=50`;
+  while(url){
+    let r;try{r=await api(url)}catch(e){if(e.status===400&&url.includes('limit=50')){url=url.replace('limit=50','limit=10');continue}throw e}
+    (r?.items||[]).forEach(x=>add({...x,album_type:'album'}));render();
+    url=r?.next?r.next.replace('https://api.spotify.com/v1',''):null;
+  }
+}
+async function load(){
+  await search(`label:"${LABEL}"`,1000);
+  if(albums.length<8)for(const n of ARTISTS)await search(`artist:"${n}"`,20);
+  for(const n of EXTRA){try{await artistAlbums(n)}catch(e){}}
+  if(!albums.length)$('#list').innerHTML='<li class="msg">Spotify didn’t return any records. Try again in a minute.</li>';
+}
+function render(){
+  albums.sort((a,b)=>b.date.localeCompare(a.date));
+  $('#list').innerHTML=albums.map((a,i)=>`<li><button data-i="${i}" class="${playingUri?(a.uri===playingUri?'on':'dim'):''}">${esc(a.name)}<small>${esc(a.artist)}${a.date?' · '+esc(a.date.slice(0,4)):''}</small></button></li>`).join('');
+}
+
+/* playback */
+async function play(a){
+  try{player?.activateElement?.()}catch(e){}
+  openCover(a.img);
+  try{
+    let dev=via==='app'?null:deviceId;
+    if(!dev){const d=await api('/me/player/devices');const l=(d?.devices||[]).filter(x=>x.id!==deviceId);
+      const p=(via==='app'&&l.find(x=>x.type==='Computer'))||l.find(x=>x.is_active)||l[0];
+      if(!p){const seen=(d?.devices||[]).map(x=>x.name).join(', ')||'none';throw new Error((via==='app'?'Spotify can’t see your Spotify app yet. In the app, play any song for a second, then try again.':'No Spotify player found. Open Spotify on this laptop, then try again.')+' (Players Spotify sees: '+seen+')')}dev=p.id}
+    await api('/me/player/play?device_id='+encodeURIComponent(dev),{method:'PUT',body:JSON.stringify({context_uri:a.uri})});
+    playingUri=a.uri;render();$('#nowbtn').hidden=false;
+    if(dev!==deviceId)startPolling();
+  }catch(e){toast(e.status===403?'Spotify only lets outside apps play music on Premium accounts.':e.message);closeCover()}
+}
+function startSDK(){
+  window.onSpotifyWebPlaybackSDKReady=()=>{
+    player=new Spotify.Player({name:'Records',getOAuthToken:cb=>token().then(t=>t&&cb(t)),volume:.8});
+    player.addListener('ready',({device_id})=>{deviceId=device_id});
+    player.addListener('not_ready',()=>{deviceId=null});
+    player.addListener('account_error',()=>{deviceId=null});
+    player.addListener('initialization_error',()=>{deviceId=null});
+    player.addListener('authentication_error',({message})=>toast('Spotify sign-in problem: '+message));
+    player.addListener('player_state_changed',s=>{if(s)showState({sdk:true,paused:s.paused,track:s.track_window?.current_track})});
+    player.connect();
+  };
+  const sc=document.createElement('script');sc.src='https://sdk.scdn.co/spotify-player.js';document.body.append(sc);
+}
+async function pollOnce(){try{const d=await api('/me/player');if(d?.item)showState({sdk:false,paused:!d.is_playing,track:d.item})}catch(e){}}
+function startPolling(){if(!polling){pollOnce();polling=setInterval(pollOnce,4000)}}
+function showState(s){
+  st=s;const t=s.track;if(!t)return;
+  $('#nt').textContent=t.name||'';$('#na').textContent=(t.artists||[]).map(x=>x.name).join(', ')+(t.album?.name?' — '+t.album.name:'');
+  $('#pp').textContent=s.paused?'Play':'Pause';
+  const img=t.album?.images?.[0]?.url;if(img)setArt(img);
+  if(!s.paused&&$('#cover').hidden&&!$('#app').hidden){$('#cover').hidden=false;wake()}
+}
+async function ctl(k){
+  try{player?.activateElement?.()}catch(e){}
+  try{
+    if(st?.sdk&&player){if(k==='prev')await player.previousTrack();else if(k==='next')await player.nextTrack();else await player.togglePlay();return}
+    if(k==='prev')await api('/me/player/previous',{method:'POST'});
+    else if(k==='next')await api('/me/player/next',{method:'POST'});
+    else await api('/me/player/'+(st&&!st.paused?'pause':'play'),{method:'PUT'});
+    setTimeout(pollOnce,700);
+  }catch(e){toast(e.message)}
+}
+
+/* full-screen cover */
+function setArt(u){if($('#art').getAttribute('src')!==u){$('#art').src=u}}
+function openCover(img){if(img)setArt(img);$('#cover').hidden=false;wake();document.documentElement.requestFullscreen?.().catch(()=>{})}
+function closeCover(){$('#cover').hidden=true;if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{})}
+function wake(){const c=$('#cover');c.classList.add('ui');clearTimeout(uiT);uiT=setTimeout(()=>c.classList.remove('ui'),2500)}
+$('#cover').addEventListener('pointermove',wake);
+$('#cover').addEventListener('click',e=>{if(!e.target.closest('button'))wake()});
+document.querySelectorAll('[data-c]').forEach(b=>b.addEventListener('click',()=>{ctl(b.dataset.c);wake()}));
+$('#tolist').addEventListener('click',closeCover);
+$('#nowbtn').addEventListener('click',()=>openCover());
+document.addEventListener('keydown',e=>{
+  if($('#cover').hidden)return;
+  if(e.key==='Escape')closeCover();
+  else if(e.key===' '){e.preventDefault();ctl('toggle');wake()}
+  else if(e.key==='ArrowRight'){ctl('next');wake()}
+  else if(e.key==='ArrowLeft'){ctl('prev');wake()}
+});
+
+/* list + settings */
+$('#list').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)play(albums[+b.dataset.i])});
+function viaLabel(){$('#via').textContent=via==='app'?'Playing in: Spotify app (lossless)':'Playing in: this page'}
+$('#via').addEventListener('click',()=>{via=via==='app'?'page':'app';LS.set('rs_via',via);viaLabel()});
+$('#phone').addEventListener('click',()=>login('phone'));
+function phoneKey(rt){
+  const txt=JSON.stringify({client_id:cid,refresh_token:rt});
+  const a=$('#keydl');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));
+  $('#keybox').hidden=false;try{a.click()}catch(e){}
+}
+$('#keyclose').addEventListener('click',()=>{$('#keybox').hidden=true});
+$('#out').addEventListener('click',()=>{LS.del('rs_tok');player?.disconnect?.();location.reload()});
+$('#cidform').addEventListener('submit',e=>{e.preventDefault();const v=$('#cid').value.trim();if(!/^[0-9a-f]{32}$/i.test(v)){toast('That doesn’t look like a Client ID: it should be 32 letters and numbers.');return}cid=v;LS.set('rs_cid',v);login()});
+$('#login').addEventListener('click',login);
+$('#reset').addEventListener('click',()=>{LS.del('rs_cid');LS.del('rs_tok');cid=null;show('setup')});
+
+/* start */
+(async()=>{
+  $('#redir').textContent=REDIRECT;viaLabel();
+  if(location.protocol==='file:'||!window.isSecureContext){show('needweb');return}
+  const q=new URLSearchParams(location.search);
+  if(q.get('error')){toast('Spotify said: '+q.get('error'));history.replaceState(null,'',REDIRECT)}
+  if(q.get('code')&&cid){
+    try{const d=await exchange(q.get('code'));
+      if(q.get('state')==='phone')phoneKey(d.refresh_token);else saveTok(d);
+    }catch(e){toast(e.message)}
+    history.replaceState(null,'',REDIRECT)}
+  if(!cid){show('setup');return}
+  if(!J(LS.get('rs_tok'))){show('connect');return}
+  show('app');startSDK();startPolling();
+  try{await load()}catch(e){$('#list').innerHTML='<li class="msg">'+esc(e.status===403?'Spotify refused access. In your Spotify app dashboard, open User Management, add your Spotify email, then sign out and back in.':e.message)+'</li>'}
+})();
+}
+</script>
+</body>
+</html>
