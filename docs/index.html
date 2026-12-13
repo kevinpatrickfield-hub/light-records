@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v16</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v17</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -120,7 +120,7 @@ const b64=a=>btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_
 const REDIRECT=location.origin+location.pathname;
 const SCOPES='streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative';
 const SCOPEV='2';
-const CRATE='vinyl';
+const CRATE='vinyl',ARTIST_CRATE='vinyl artists';
 const TOKEN_URL='https://accounts.spotify.com/api/token';
 const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 
@@ -172,14 +172,26 @@ async function pages(url,each){
 }
 /* The collection is whatever albums have a song in the playlist named "Vinyl". */
 async function load(){
-  let crate=null;const lists=[];
-  await pages('/me/playlists?limit=50',p=>{if(!p)return;if(!crate&&norm(p.name)===CRATE)crate=p;const m=/^\s*vinyl\s*[-–—·:|]\s*(.+)$/i.exec(p.name||'');if(m)lists.push({id:'playlist:'+p.id,plId:p.id,uri:p.uri,name:m[1].trim(),artist:'playlist',date:'',img:(p.images?.[0]||{}).url||''})});
-  if(!crate&&!lists.length){albums=[];$('#list').innerHTML='<li class="msg">Make a playlist called <b>Vinyl</b> in Spotify, and add one song from each album you want here.</li>';return}
+  let crate=null,artistCrate=null;const lists=[];
+  await pages('/me/playlists?limit=50',p=>{if(!p)return;if(!crate&&norm(p.name)===CRATE)crate=p;if(!artistCrate&&norm(p.name)===ARTIST_CRATE)artistCrate=p;const m=/^\s*vinyl\s*[-–—·:|]\s*(.+)$/i.exec(p.name||'');if(m)lists.push({id:'playlist:'+p.id,plId:p.id,uri:p.uri,name:m[1].trim(),artist:'playlist',date:'',img:(p.images?.[0]||{}).url||''})});
+  if(!crate&&!lists.length&&!artistCrate){albums=[];$('#list').innerHTML='<li class="msg">Make a playlist called <b>Vinyl</b> in Spotify, and add one song from each album you want here.</li>';return}
   const next=[],seen=new Set(),hold=albums;albums=next;
   const each=e=>add((e?.item||e?.track)?.album,seen);
   if(crate){
     try{await pages(`/playlists/${crate.id}/items?limit=50`,each)}
     catch(e){if(e.status===404||e.status===403){await pages(`/playlists/${crate.id}/tracks?limit=50`,each)}else{albums=hold;throw e}}
+  }
+  if(artistCrate){
+    const ids=[];const each2=e=>{const id=(e?.item||e?.track)?.artists?.[0]?.id;if(id&&!ids.includes(id))ids.push(id)};
+    try{await pages(`/playlists/${artistCrate.id}/items?limit=50`,each2)}
+    catch(e){if(e.status===404||e.status===403)await pages(`/playlists/${artistCrate.id}/tracks?limit=50`,each2);else throw e}
+    const names=new Set(albums.map(a=>norm(a.artist)+'|'+norm(a.name).replace(/\s*[(\[].*$/,'')));
+    for(const id of ids){
+      const disc=[];
+      try{await pages(`/artists/${id}/albums?include_groups=album&limit=50`,x=>{if(x)disc.push(x)})}catch(e){continue}
+      disc.sort((a,b)=>(b.release_date||'').localeCompare(a.release_date||''));
+      for(const x of disc){const k=norm((x.artists||[]).map(y=>y.name).join(', '))+'|'+norm(x.name).replace(/\s*[(\[].*$/,'');if(names.has(k))continue;names.add(k);add(x,seen)}
+    }
   }
   albums.push(...lists);
   render();

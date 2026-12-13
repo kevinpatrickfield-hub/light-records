@@ -68,6 +68,8 @@ private val TARGET = stringPreferencesKey("target")
 private val SHELF = stringPreferencesKey("shelf")
 
 private const val CRATE = "vinyl"
+/** Any song in this playlist brings in every full album by its artist. */
+private const val ARTIST_CRATE = "vinyl artists"
 
 /** A playlist named like "Vinyl – Sunday morning" becomes a record of its own. */
 private val PLAYLIST_RECORD = Regex("^\\s*vinyl\\s*[-–—·:|]\\s*(.+)$", RegexOption.IGNORE_CASE)
@@ -338,13 +340,27 @@ class HomeViewModel(
                     playlistId = p.id,
                 )
             }
-            if (crate == null && asRecords.isEmpty()) {
+            val artistCrate = lists.firstOrNull { norm(it.name) == ARTIST_CRATE }
+            if (crate == null && asRecords.isEmpty() && artistCrate == null) {
                 albums.value = emptyList()
                 status.value = "Make a playlist called Vinyl in Spotify and add one song from each album you want here."
                 return
             }
             // Newest additions to the Vinyl playlist go at the front of the crate.
-            val found = (crate?.let { spotify.playlistAlbums(it.id).reversed() } ?: emptyList()) + asRecords
+            val crateAlbums = crate?.let { spotify.playlistAlbums(it.id).reversed() } ?: emptyList()
+            val artistAlbums = ArrayList<Album>()
+            artistCrate?.let { ac ->
+                for (artistId in spotify.playlistArtistIds(ac.id)) {
+                    runCatching { discography(artistId) }.getOrNull()?.let { artistAlbums.addAll(it) }
+                }
+            }
+            // Each record once: the same album (or its deluxe twin) from two places shows up one time.
+            val seenIds = HashSet<String>()
+            val seenNames = HashSet<String>()
+            val found = (crateAlbums + artistAlbums + asRecords).filter { a ->
+                val nameKey = norm(a.artistNames) + "|" + norm(a.name).replace(Regex("\\s*[(\\[].*$"), "")
+                a.id.isNotEmpty() && seenIds.add(a.id) && (a.playlistId.isNotEmpty() || seenNames.add(nameKey))
+            }
             albums.value = found
             status.value = if (found.isEmpty()) "Your Vinyl playlist is empty." else null
         } catch (e: Exception) {
@@ -352,6 +368,24 @@ class HomeViewModel(
         } finally {
             loading.value = false
         }
+    }
+
+    /** All full albums by one artist, newest first. */
+    private suspend fun discography(artistId: String): List<Album> {
+        val out = ArrayList<Album>()
+        var offset = 0
+        var limit = 50
+        while (offset < 300) {
+            val page = try {
+                spotify.artistAlbums(artistId, limit, offset)
+            } catch (e: SpotifyException) {
+                if (e.status == 400 && limit > 10) { limit = 10; continue } else throw e
+            }
+            out.addAll(page.first)
+            if (!page.second || page.first.isEmpty()) break
+            offset += limit
+        }
+        return out.sortedByDescending { it.releaseDate }
     }
 
     fun open(album: Album) {

@@ -34,7 +34,7 @@ internal data class TokenResponse(
 )
 
 @Serializable
-data class Artist(val name: String = "")
+data class Artist(val name: String = "", val id: String = "")
 
 @Serializable
 data class CoverImage(val url: String = "", val width: Int? = null)
@@ -257,6 +257,25 @@ class Spotify(
             else throw e
         }
         return out
+    }
+
+    /** The artists of every song in a playlist, each once, in playlist order. */
+    suspend fun playlistArtistIds(playlistId: String): List<String> {
+        val out = LinkedHashSet<String>()
+        val collect: (String) -> String? = { text ->
+            val page = json.decodeFromString<PlaylistEntryPage>(text)
+            page.items.filterNotNull().mapNotNull { it.item ?: it.track }
+                .mapNotNull { t -> t.artists.firstOrNull()?.id?.takeIf { it.isNotEmpty() } }
+                .forEach { out.add(it) }
+            page.next
+        }
+        try {
+            allPages("/playlists/${enc(playlistId)}/items?limit=50", max = 10, each = collect)
+        } catch (e: SpotifyException) {
+            if (e.status == 404 || e.status == 403) allPages("/playlists/${enc(playlistId)}/tracks?limit=50", max = 10, each = collect)
+            else throw e
+        }
+        return out.toList()
     }
 
     suspend fun setVolume(percent: Int) {
