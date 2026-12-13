@@ -3,6 +3,8 @@ package com.kevinpatrickfield.records
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.get
+import io.ktor.client.statement.readRawBytes
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
@@ -35,6 +37,9 @@ internal data class TokenResponse(
 data class Artist(val name: String = "")
 
 @Serializable
+data class CoverImage(val url: String = "", val width: Int? = null)
+
+@Serializable
 data class Album(
     val id: String = "",
     val uri: String = "",
@@ -43,6 +48,7 @@ data class Album(
     @SerialName("total_tracks") val totalTracks: Int = 0,
     @SerialName("release_date") val releaseDate: String = "",
     val artists: List<Artist> = emptyList(),
+    val images: List<CoverImage> = emptyList(),
 ) {
     val artistNames: String get() = artists.joinToString(", ") { it.name }
     val year: String get() = releaseDate.take(4)
@@ -171,6 +177,9 @@ class Spotify(
     suspend fun resume() { call(HttpMethod.Put, "/me/player/play") }
     suspend fun next() { call(HttpMethod.Post, "/me/player/next") }
     suspend fun previous() { call(HttpMethod.Post, "/me/player/previous") }
+
+    /** Spotify's cover images are public, so no sign-in header. */
+    suspend fun imageBytes(url: String): ByteArray = http.get(url).readRawBytes()
 
     fun close() = http.close()
 }

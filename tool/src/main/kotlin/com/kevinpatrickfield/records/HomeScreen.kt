@@ -1,8 +1,12 @@
 package com.kevinpatrickfield.records
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,7 +15,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
@@ -34,6 +44,8 @@ import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.lightClickable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -65,6 +77,10 @@ class HomeViewModel(
     val now = MutableStateFlow<PlayerState?>(null)
     /** "page" = the Records page on the laptop, "app" = the Spotify desktop app (lossless). */
     val target = MutableStateFlow("app")
+    val cover = MutableStateFlow<ImageBitmap?>(null)
+    val bigCover = MutableStateFlow(false)
+    private var coverUrl: String? = null
+    private var pollJob: Job? = null
 
     private val spotify = Spotify(
         loadKey = {
@@ -88,7 +104,21 @@ class HomeViewModel(
             if (albums.value.isEmpty()) loadAlbums()
             refreshNow()
         }
+        pollJob?.cancel()
+        pollJob = viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                delay(5000)
+                if (hasKey.value == true) refreshNow()
+            }
+        }
     }
+
+    override fun onScreenHide(screen: SimpleLightScreen<Unit>) {
+        super.onScreenHide(screen)
+        pollJob?.cancel()
+    }
+
+    fun toggleBigCover() { bigCover.value = !bigCover.value }
 
     /** Picks up a key file dropped in through the Tool Manager, saves it, then deletes the file. */
     private suspend fun importKeyFile() {
@@ -208,7 +238,19 @@ class HomeViewModel(
     }
 
     private suspend fun refreshNow() {
-        now.value = runCatching { spotify.state() }.getOrNull()
+        val st = runCatching { spotify.state() }.getOrNull()
+        now.value = st
+        val imgs = st?.item?.album?.images.orEmpty()
+        val url = (imgs.getOrNull(1) ?: imgs.firstOrNull())?.url
+        if (url != coverUrl) {
+            coverUrl = url
+            cover.value = url?.let { u ->
+                runCatching {
+                    val b = spotify.imageBytes(u)
+                    BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
     }
 
     private fun message(e: Exception): String = when {
@@ -242,6 +284,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val status by viewModel.status.collectAsState()
         val now by viewModel.now.collectAsState()
         val target by viewModel.target.collectAsState()
+        val cover by viewModel.cover.collectAsState()
+        val bigCover by viewModel.bigCover.collectAsState()
 
         LightTheme(colors = themeColors) {
             Column(
@@ -267,8 +311,26 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                 }
 
                 val track = now?.item
+                val art = cover
+                if (track != null && bigCover && art != null) {
+                    Column(Modifier.padding(horizontal = 24.dp)) {
+                        CoverArt(art, Modifier.fillMaxWidth().aspectRatio(1f).lightClickable { viewModel.toggleBigCover() })
+                        LightText(track.name, LightTextVariant.Copy, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
+                        LightText(track.artists.joinToString(", ") { it.name }, LightTextVariant.Detail, lighten = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.padding(top = 10.dp)) {
+                            ControlText("back") { viewModel.control("prev") }
+                            ControlText(if (now?.isPlaying == true) "pause" else "play") { viewModel.control("toggle") }
+                            ControlText("next") { viewModel.control("next") }
+                        }
+                    }
+                    return@Column
+                }
                 if (track != null) {
-                    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp)) {
+                    Row(Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (art != null) {
+                        CoverArt(art, Modifier.size(72.dp).lightClickable { viewModel.toggleBigCover() })
+                    }
+                    Column(Modifier.padding(start = if (art != null) 14.dp else 0.dp)) {
                         LightText(
                             track.name,
                             LightTextVariant.Copy,
@@ -288,6 +350,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                             ControlText(if (now?.isPlaying == true) "pause" else "play") { viewModel.control("toggle") }
                             ControlText("next") { viewModel.control("next") }
                         }
+                    }
                     }
                 }
 
@@ -336,6 +399,18 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
             }
         }
     }
+}
+
+/** Covers are shown in greyscale, to sit right on the Light Phone's black-and-white screen. */
+@Composable
+private fun CoverArt(image: ImageBitmap, modifier: Modifier) {
+    Image(
+        bitmap = image,
+        contentDescription = "Album cover",
+        contentScale = ContentScale.Crop,
+        colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
+        modifier = modifier,
+    )
 }
 
 @Composable
