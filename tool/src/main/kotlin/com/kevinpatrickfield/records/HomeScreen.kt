@@ -62,6 +62,12 @@ private val FALLBACK_ARTISTS = listOf(
     "Dwight Trible", "Caoilfhionn Rose", "Phil France", "Nat Birchall", "Ishmael Ensemble",
 )
 
+/** Whole discographies (full albums only) added alongside the label. */
+private val EXTRA_ARTISTS = listOf("Goth Babe", "Jaguar Sun", "Ólafur Arnalds", "Blanco White")
+
+private fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+    .replace(Regex("\\p{M}+"), "").lowercase().trim()
+
 /** The name the laptop page uses as a Spotify speaker. */
 private const val PAGE_DEVICE = "Records"
 
@@ -158,6 +164,9 @@ class HomeViewModel(
             if (found.size < 8) {
                 for (artist in FALLBACK_ARTISTS) search("artist:\"$artist\"", 20, ::add)
             }
+            for (name in EXTRA_ARTISTS) {
+                runCatching { addDiscography(name, ::add) }
+            }
             albums.value = found.sortedByDescending { it.releaseDate }
             if (found.isEmpty()) status.value = "Spotify returned no records."
         } catch (e: Exception) {
@@ -177,6 +186,23 @@ class HomeViewModel(
                 if (e.status == 400 && limit > 10) { limit = 10; continue } else throw e
             }
             add(page.first)
+            if (!page.second || page.first.isEmpty()) break
+            offset += limit
+        }
+    }
+
+    private suspend fun addDiscography(name: String, add: (List<Album>) -> Unit) {
+        val artists = spotify.searchArtists(name)
+        val artist = artists.firstOrNull { norm(it.name) == norm(name) } ?: artists.firstOrNull() ?: return
+        var offset = 0
+        var limit = 50
+        while (offset < 500) {
+            val page = try {
+                spotify.artistAlbums(artist.id, limit, offset)
+            } catch (e: SpotifyException) {
+                if (e.status == 400 && limit > 10) { limit = 10; continue } else throw e
+            }
+            add(page.first.map { it.copy(albumType = "album") })
             if (!page.second || page.first.isEmpty()) break
             offset += limit
         }

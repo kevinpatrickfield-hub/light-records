@@ -58,6 +58,15 @@ data class Album(
 internal data class AlbumPage(val items: List<Album?> = emptyList(), val next: String? = null)
 
 @Serializable
+data class ArtistItem(val id: String = "", val name: String = "")
+
+@Serializable
+internal data class ArtistPage(val items: List<ArtistItem?> = emptyList())
+
+@Serializable
+internal data class ArtistSearchResponse(val artists: ArtistPage? = null)
+
+@Serializable
 internal data class SearchResponse(val albums: AlbumPage? = null)
 
 @Serializable
@@ -158,6 +167,18 @@ class Spotify(
         val text = call(HttpMethod.Get, "/search?type=album&limit=$limit&offset=$offset&q=${enc(query)}")
         val page = json.decodeFromString<SearchResponse>(text).albums
         return (page?.items?.filterNotNull() ?: emptyList()) to (page?.next != null)
+    }
+
+    suspend fun searchArtists(name: String): List<ArtistItem> {
+        val text = call(HttpMethod.Get, "/search?type=artist&limit=5&q=${enc(name)}")
+        return json.decodeFromString<ArtistSearchResponse>(text).artists?.items?.filterNotNull() ?: emptyList()
+    }
+
+    /** Full studio albums only (no singles, EPs, compilations or guest spots). */
+    suspend fun artistAlbums(artistId: String, limit: Int, offset: Int): Pair<List<Album>, Boolean> {
+        val text = call(HttpMethod.Get, "/artists/${enc(artistId)}/albums?include_groups=album&limit=$limit&offset=$offset")
+        val page = json.decodeFromString<AlbumPage>(text)
+        return page.items.filterNotNull() to (page.next != null)
     }
 
     suspend fun devices(): List<Device> =
