@@ -340,7 +340,9 @@ class HomeViewModel(
         loading.value = true
         try {
             val lists = spotify.myPlaylists()
-            val crate = lists.firstOrNull { norm(it.name) == CRATE }
+            // If there are several playlists called Vinyl, use the fullest one.
+            val crate = lists.filter { norm(it.name) == CRATE }.maxByOrNull { it.items?.total ?: it.tracks?.total ?: 0 }
+            val crateCount = lists.count { norm(it.name) == CRATE }
             val asRecords = lists.mapNotNull { p ->
                 val m = PLAYLIST_RECORD.find(p.name) ?: return@mapNotNull null
                 Album(
@@ -374,7 +376,14 @@ class HomeViewModel(
                 a.id.isNotEmpty() && seenIds.add(a.id) && (a.playlistId.isNotEmpty() || seenNames.add(nameKey))
             }
             albums.value = found
-            status.value = if (found.isEmpty()) "Your Vinyl playlist is empty." else null
+            status.value = when {
+                found.isNotEmpty() -> null
+                crate != null && (crate.items?.total ?: crate.tracks?.total ?: 0) > 0 ->
+                    "Spotify says Vinyl has ${crate.items?.total ?: crate.tracks?.total} songs but won't let Vinyl read them. " +
+                        "Make a new Phone key on the laptop page and upload it again."
+                crateCount > 1 -> "You have $crateCount playlists called Vinyl and they're all empty."
+                else -> "Your Vinyl playlist is empty."
+            }
         } catch (e: Exception) {
             status.value = message(e)
         } finally {

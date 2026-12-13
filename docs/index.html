@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v17</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v18</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -172,8 +172,8 @@ async function pages(url,each){
 }
 /* The collection is whatever albums have a song in the playlist named "Vinyl". */
 async function load(){
-  let crate=null,artistCrate=null;const lists=[];
-  await pages('/me/playlists?limit=50',p=>{if(!p)return;if(!crate&&norm(p.name)===CRATE)crate=p;if(!artistCrate&&norm(p.name)===ARTIST_CRATE)artistCrate=p;const m=/^\s*vinyl\s*[-–—·:|]\s*(.+)$/i.exec(p.name||'');if(m)lists.push({id:'playlist:'+p.id,plId:p.id,uri:p.uri,name:m[1].trim(),artist:'playlist',date:'',img:(p.images?.[0]||{}).url||''})});
+  let crate=null,artistCrate=null;const lists=[],crates=[];
+  await pages('/me/playlists?limit=50',p=>{if(!p)return;if(norm(p.name)===CRATE){crates.push(p);const n=x=>x?.items?.total??x?.tracks?.total??0;if(!crate||n(p)>n(crate))crate=p}if(!artistCrate&&norm(p.name)===ARTIST_CRATE)artistCrate=p;const m=/^\s*vinyl\s*[-–—·:|]\s*(.+)$/i.exec(p.name||'');if(m)lists.push({id:'playlist:'+p.id,plId:p.id,uri:p.uri,name:m[1].trim(),artist:'playlist',date:'',img:(p.images?.[0]||{}).url||''})});
   if(!crate&&!lists.length&&!artistCrate){albums=[];$('#list').innerHTML='<li class="msg">Make a playlist called <b>Vinyl</b> in Spotify, and add one song from each album you want here.</li>';return}
   const next=[],seen=new Set(),hold=albums;albums=next;
   const each=e=>add((e?.item||e?.track)?.album,seen);
@@ -195,7 +195,10 @@ async function load(){
   }
   albums.push(...lists);
   render();
-  if(!albums.length)$('#list').innerHTML='<li class="msg">Your Vinyl playlist is empty. Add one song from each album you want here.</li>';
+  if(!albums.length){
+    const total=crate?.items?.total??crate?.tracks?.total??0;
+    $('#list').innerHTML='<li class="msg">'+(total>0?`Spotify says your Vinyl playlist has ${total} songs, but it won’t let this page read them. Click Sign out, sign in again, and try once more.`:crates.length>1?`You have ${crates.length} playlists called Vinyl, and they’re all empty.`:'Your Vinyl playlist is empty. Add one song from each album you want here.')+'</li>';
+  }
 }
 let flipTo=null,openId=null,current=null,vol=null,volT=null;const sideCache={};
 function sidesHtml(a){

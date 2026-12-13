@@ -78,7 +78,12 @@ data class Song(val uri: String, val name: String)
 internal data class TrackPage(val items: List<TrackRef?> = emptyList(), val next: String? = null)
 
 @Serializable
+data class Count(val total: Int = 0)
+
+@Serializable
 data class PlaylistRef(
+    val tracks: Count? = null,
+    val items: Count? = null,
     val id: String = "",
     val uri: String = "",
     val name: String = "",
