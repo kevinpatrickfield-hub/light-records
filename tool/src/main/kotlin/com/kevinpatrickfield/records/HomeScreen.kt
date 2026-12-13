@@ -267,7 +267,7 @@ class HomeViewModel(
         val st = runCatching { spotify.state() }.getOrNull()
         now.value = st
         val imgs = st?.item?.album?.images.orEmpty()
-        val url = (imgs.getOrNull(1) ?: imgs.firstOrNull())?.url
+        val url = imgs.maxByOrNull { it.width ?: 0 }?.url
         if (url != coverUrl) {
             coverUrl = url
             cover.value = url?.let { u ->
