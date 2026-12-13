@@ -49,6 +49,8 @@ data class Album(
     @SerialName("release_date") val releaseDate: String = "",
     val artists: List<Artist> = emptyList(),
     val images: List<CoverImage> = emptyList(),
+    /** Set when this "record" is really a playlist. */
+    val playlistId: String = "",
 ) {
     val artistNames: String get() = artists.joinToString(", ") { it.name }
     val year: String get() = releaseDate.take(4)
@@ -73,7 +75,12 @@ internal data class TrackRef(val uri: String = "")
 internal data class TrackPage(val items: List<TrackRef?> = emptyList(), val next: String? = null)
 
 @Serializable
-data class PlaylistRef(val id: String = "", val name: String = "")
+data class PlaylistRef(
+    val id: String = "",
+    val uri: String = "",
+    val name: String = "",
+    val images: List<CoverImage>? = null,
+)
 
 @Serializable
 internal data class PlaylistPage(val items: List<PlaylistRef?> = emptyList(), val next: String? = null)
@@ -94,6 +101,7 @@ data class Device(
     val name: String = "",
     val type: String = "",
     @SerialName("is_active") val isActive: Boolean = false,
+    @SerialName("volume_percent") val volume: Int? = null,
 )
 
 @Serializable
@@ -101,6 +109,7 @@ internal data class DevicesResponse(val devices: List<Device> = emptyList())
 
 @Serializable
 data class Track(
+    val uri: String = "",
     val name: String = "",
     val artists: List<Artist> = emptyList(),
     val album: Album? = null,
@@ -110,6 +119,7 @@ data class Track(
 data class PlayerState(
     @SerialName("is_playing") val isPlaying: Boolean = false,
     val item: Track? = null,
+    val device: Device? = null,
 )
 
 @Serializable
@@ -215,14 +225,37 @@ class Spotify(
         }
     }
 
-    suspend fun findPlaylist(nameNormalized: String, norm: (String) -> String): PlaylistRef? {
-        var found: PlaylistRef? = null
-        allPages("/me/playlists?limit=50") { text ->
+    suspend fun myPlaylists(): List<PlaylistRef> {
+        val out = ArrayList<PlaylistRef>()
+        allPages("/me/playlists?limit=50", max = 20) { text ->
             val page = json.decodeFromString<PlaylistPage>(text)
-            found = found ?: page.items.filterNotNull().firstOrNull { norm(it.name) == nameNormalized }
-            if (found != null) null else page.next
+            out.addAll(page.items.filterNotNull())
+            page.next
         }
-        return found
+        return out
+    }
+
+    /** Every song in a playlist, in order, as Spotify URIs. */
+    suspend fun playlistTrackUris(playlistId: String): List<String> {
+        val out = ArrayList<String>()
+        val collect: (String) -> String? = { text ->
+            val page = json.decodeFromString<PlaylistEntryPage>(text)
+            page.items.filterNotNull().mapNotNull { (it.item ?: it.track)?.uri }
+                .filter { it.startsWith("spotify:track:") }
+                .forEach { out.add(it) }
+            page.next
+        }
+        try {
+            allPages("/playlists/${enc(playlistId)}/items?limit=50", max = 10, each = collect)
+        } catch (e: SpotifyException) {
+            if (e.status == 404 || e.status == 403) allPages("/playlists/${enc(playlistId)}/tracks?limit=50", max = 10, each = collect)
+            else throw e
+        }
+        return out
+    }
+
+    suspend fun setVolume(percent: Int) {
+        call(HttpMethod.Put, "/me/player/volume?volume_percent=${percent.coerceIn(0, 100)}")
     }
 
     /** The albums of every song in a playlist, in playlist order, each once. */

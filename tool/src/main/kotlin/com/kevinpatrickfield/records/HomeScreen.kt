@@ -1,6 +1,7 @@
 package com.kevinpatrickfield.records
 
 import android.graphics.BitmapFactory
+import android.view.KeyEvent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,9 @@ private val TARGET = stringPreferencesKey("target")
 
 private const val CRATE = "vinyl"
 
+/** A playlist named like "Vinyl – Sunday morning" becomes a record of its own. */
+private val PLAYLIST_RECORD = Regex("^\\s*vinyl\\s*[-–—·:|]\\s*(.+)$", RegexOption.IGNORE_CASE)
+
 private fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
     .replace(Regex("\\p{M}+"), "").lowercase().trim()
 
@@ -84,6 +88,12 @@ class HomeViewModel(
     private var coverUrl: String? = null
     private var pollJob: Job? = null
     private var firstShow = true
+    /** What is on the turntable: the record (album or playlist) and the songs of the side playing. */
+    private var currentRecord: Album? = null
+    private var currentUris: Set<String> = emptySet()
+    val nowLine = MutableStateFlow("")
+    val volume = MutableStateFlow<Int?>(null)
+    private var volumeJob: Job? = null
 
     private val spotify = Spotify(
         loadKey = {
@@ -125,6 +135,27 @@ class HomeViewModel(
 
     fun showNow() { bigCover.value = true }
 
+    fun nudgeVolume(delta: Int) {
+        val v = ((volume.value ?: 50) + delta).coerceIn(0, 100)
+        volume.value = v
+        volumeJob?.cancel()
+        volumeJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(250)
+            try { spotify.setVolume(v) } catch (e: Exception) { status.value = message(e) }
+            delay(1500)
+        }
+    }
+
+    /** The phone's volume buttons turn the laptop's Spotify up and down. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (hasKey.value != true) return false
+        return when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> { nudgeVolume(5); true }
+            KeyEvent.KEYCODE_VOLUME_DOWN -> { nudgeVolume(-5); true }
+            else -> false
+        }
+    }
+
     /** Picks up a key file dropped in through the Tool Manager, saves it, then deletes the file. */
     private suspend fun importKeyFile() {
         val files = runCatching { fileShare.list(KEY_DIR) }.getOrDefault(emptyList())
@@ -149,13 +180,25 @@ class HomeViewModel(
     private suspend fun loadAlbums() {
         loading.value = true
         try {
-            val crate = spotify.findPlaylist(CRATE, ::norm)
-            if (crate == null) {
+            val lists = spotify.myPlaylists()
+            val crate = lists.firstOrNull { norm(it.name) == CRATE }
+            val asRecords = lists.mapNotNull { p ->
+                val m = PLAYLIST_RECORD.find(p.name) ?: return@mapNotNull null
+                Album(
+                    id = "playlist:" + p.id,
+                    uri = p.uri,
+                    name = m.groupValues[1].trim(),
+                    artists = listOf(Artist("playlist")),
+                    images = p.images.orEmpty(),
+                    playlistId = p.id,
+                )
+            }
+            if (crate == null && asRecords.isEmpty()) {
                 albums.value = emptyList()
                 status.value = "Make a playlist called Vinyl in Spotify and add one song from each album you want here."
                 return
             }
-            val found = spotify.playlistAlbums(crate.id)
+            val found = (crate?.let { spotify.playlistAlbums(it.id) } ?: emptyList()) + asRecords
             albums.value = found
             status.value = if (found.isEmpty()) "Your Vinyl playlist is empty." else null
         } catch (e: Exception) {
@@ -173,7 +216,8 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             launch { selectedCover.value = loadImage(album.images.maxByOrNull { it.width ?: 0 }?.url) }
             try {
-                val tracks = spotify.albumTracks(album.id)
+                val tracks = if (album.playlistId.isNotEmpty()) spotify.playlistTrackUris(album.playlistId)
+                else spotify.albumTracks(album.id)
                 val half = (tracks.size + 1) / 2
                 if (selected.value?.id == album.id) {
                     sides.value = if (tracks.size < 2) listOf(tracks) else listOf(tracks.take(half), tracks.drop(half))
@@ -213,6 +257,8 @@ class HomeViewModel(
                     return@launch
                 }
                 spotify.playTracks(pick.id!!, tracks)
+                currentRecord = album
+                currentUris = tracks.toSet()
                 status.value = "${album.name}, side $side"
                 selected.value = null
                 delay(1200)
@@ -262,7 +308,15 @@ class HomeViewModel(
     private suspend fun refreshNow() {
         val st = runCatching { spotify.state() }.getOrNull()
         now.value = st
-        val imgs = st?.item?.album?.images.orEmpty()
+        st?.device?.volume?.let { if (volumeJob?.isActive != true) volume.value = it }
+        val item = st?.item
+        val rec = currentRecord?.takeIf { item != null && item.uri in currentUris }
+        nowLine.value = when {
+            rec != null -> listOf(rec.artistNames, rec.name).filter { it.isNotBlank() }.joinToString(" — ")
+            item != null -> listOfNotNull(item.artists.joinToString(", ") { it.name }, item.album?.name).joinToString(" — ")
+            else -> ""
+        }
+        val imgs = (rec?.images?.takeIf { it.isNotEmpty() } ?: item?.album?.images).orEmpty()
         val url = imgs.maxByOrNull { it.width ?: 0 }?.url
         if (url != coverUrl) {
             coverUrl = url
@@ -306,6 +360,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val selected by viewModel.selected.collectAsState()
         val sides by viewModel.sides.collectAsState()
         val selectedCover by viewModel.selectedCover.collectAsState()
+        val nowLine by viewModel.nowLine.collectAsState()
+        val volume by viewModel.volume.collectAsState()
 
         LightTheme(colors = themeColors) {
             Column(
@@ -351,14 +407,18 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                             )
                         }
                         LightText(
-                            listOfNotNull(track.artists.joinToString(", ") { it.name }, track.album?.name)
-                                .joinToString(" — "),
+                            nowLine,
                             LightTextVariant.Micro,
                             lighten = true,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 12.dp),
                         )
+                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LightText("−", LightTextVariant.Copy, lighten = true, modifier = Modifier.lightClickable { viewModel.nudgeVolume(-5) }.padding(horizontal = 18.dp))
+                            LightText(volume?.toString() ?: "–", LightTextVariant.Micro, lighten = true)
+                            LightText("+", LightTextVariant.Copy, lighten = true, modifier = Modifier.lightClickable { viewModel.nudgeVolume(5) }.padding(horizontal = 18.dp))
+                        }
                     }
                     return@Column
                 }
@@ -401,8 +461,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                 // The shelf.
                 if (track != null) {
                     LightText(
-                        listOfNotNull(track.artists.joinToString(", ") { it.name }, track.album?.name)
-                            .joinToString(" — "),
+                        nowLine,
                         LightTextVariant.Micro,
                         lighten = true,
                         maxLines = 1,

@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v12</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v13</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -172,17 +172,20 @@ async function pages(url,each){
 }
 /* The collection is whatever albums have a song in the playlist named "Vinyl". */
 async function load(){
-  let crate=null;
-  await pages('/me/playlists?limit=50',p=>{if(!crate&&p&&norm(p.name)===CRATE)crate=p});
-  if(!crate){albums=[];$('#list').innerHTML='<li class="msg">Make a playlist called <b>Vinyl</b> in Spotify, and add one song from each album you want here.</li>';return}
+  let crate=null;const lists=[];
+  await pages('/me/playlists?limit=50',p=>{if(!p)return;if(!crate&&norm(p.name)===CRATE)crate=p;const m=/^\s*vinyl\s*[-–—·:|]\s*(.+)$/i.exec(p.name||'');if(m)lists.push({id:'playlist:'+p.id,plId:p.id,uri:p.uri,name:m[1].trim(),artist:'playlist',date:'',img:(p.images?.[0]||{}).url||''})});
+  if(!crate&&!lists.length){albums=[];$('#list').innerHTML='<li class="msg">Make a playlist called <b>Vinyl</b> in Spotify, and add one song from each album you want here.</li>';return}
   const next=[],seen=new Set(),hold=albums;albums=next;
   const each=e=>add((e?.item||e?.track)?.album,seen);
-  try{await pages(`/playlists/${crate.id}/items?limit=50`,each)}
-  catch(e){if(e.status===404||e.status===403){await pages(`/playlists/${crate.id}/tracks?limit=50`,each)}else{albums=hold;throw e}}
+  if(crate){
+    try{await pages(`/playlists/${crate.id}/items?limit=50`,each)}
+    catch(e){if(e.status===404||e.status===403){await pages(`/playlists/${crate.id}/tracks?limit=50`,each)}else{albums=hold;throw e}}
+  }
+  albums.push(...lists);
   render();
   if(!albums.length)$('#list').innerHTML='<li class="msg">Your Vinyl playlist is empty. Add one song from each album you want here.</li>';
 }
-let openId=null;const sideCache={};
+let openId=null,current=null,vol=null,volT=null;const sideCache={};
 function sidesHtml(a){
   const sd=sideCache[a.id];
   if(!sd)return '<div class="sides"><span>Loading…</span></div>';
@@ -193,11 +196,13 @@ function render(){
 }
 async function loadSides(a){
   if(sideCache[a.id])return;
-  const t=[];let url=`/albums/${a.id}/tracks?limit=50`;
-  while(url&&t.length<400){
-    let r;try{r=await api(url)}catch(e){if(e.status===400&&url.includes('limit=50')){url=url.replace('limit=50','limit=10');continue}throw e}
-    (r?.items||[]).forEach(x=>x?.uri&&t.push(x.uri));
-    url=r?.next?r.next.replace('https://api.spotify.com/v1',''):null;
+  const t=[];
+  if(a.plId){
+    const each=e=>{const u=(e?.item||e?.track)?.uri;if(u&&u.startsWith('spotify:track:'))t.push(u)};
+    try{await pages(`/playlists/${a.plId}/items?limit=50`,each)}
+    catch(e){if(e.status===404||e.status===403)await pages(`/playlists/${a.plId}/tracks?limit=50`,each);else throw e}
+  }else{
+    await pages(`/albums/${a.id}/tracks?limit=50`,x=>{if(x?.uri)t.push(x.uri)});
   }
   const h=Math.ceil(t.length/2);sideCache[a.id]=t.length<2?[t]:[t.slice(0,h),t.slice(h)];
 }
@@ -213,7 +218,7 @@ async function play(a,uris){
       if(!p){const seen=(d?.devices||[]).map(x=>x.name).join(', ')||'none';throw new Error((via==='app'?'Spotify can’t see your Spotify app yet. In the app, play any song for a second, then try again.':'No Spotify player found. Open Spotify on this laptop, then try again.')+' (Players Spotify sees: '+seen+')')}dev=p.id}
     try{await api('/me/player/shuffle?state=false&device_id='+encodeURIComponent(dev),{method:'PUT'})}catch(e){}
     await api('/me/player/play?device_id='+encodeURIComponent(dev),{method:'PUT',body:JSON.stringify({uris,position_ms:0})});
-    playingUri=a.uri;openId=null;render();$('#nowbtn').hidden=false;
+    playingUri=a.uri;current={rec:a,uris:new Set(uris)};openId=null;render();$('#nowbtn').hidden=false;
     if(dev!==deviceId)startPolling();
   }catch(e){toast(e.status===403?'Spotify only lets outside apps play music on Premium accounts.':e.message);closeCover()}
 }
@@ -230,15 +235,21 @@ function startSDK(){
   };
   const sc=document.createElement('script');sc.src='https://sdk.scdn.co/spotify-player.js';document.body.append(sc);
 }
-async function pollOnce(){try{const d=await api('/me/player');if(d?.item)showState({sdk:false,paused:!d.is_playing,track:d.item})}catch(e){}}
+async function pollOnce(){try{const d=await api('/me/player');if(d?.item)showState({sdk:false,paused:!d.is_playing,track:d.item,vol:d.device?.volume_percent})}catch(e){}}
 function startPolling(){if(!polling){pollOnce();polling=setInterval(pollOnce,4000)}}
 function showState(s){
   st=s;const t=s.track;if(!t)return;
   $('#nt').textContent=t.name||'';$('#na').textContent=(t.artists||[]).map(x=>x.name).join(', ')+(t.album?.name?' — '+t.album.name:'');
   $('#pp').textContent=s.paused?'Play':'Pause';
-  $('#line').textContent=$('#na').textContent;$('#art').style.opacity=s.paused?.45:1;
-  const img=t.album?.images?.[0]?.url;if(img)setArt(img);
+  const rec=current&&t.uri&&current.uris.has(t.uri)?current.rec:null;
+  $('#line').textContent=rec?(rec.artist+' — '+rec.name):$('#na').textContent;
+  if(s.vol!=null&&!volT)vol=s.vol;$('#art').style.opacity=s.paused?.45:1;
+  const img=(rec&&rec.img)||t.album?.images?.[0]?.url;if(img)setArt(img);
   if(!s.paused&&$('#cover').hidden&&!$('#app').hidden){$('#cover').hidden=false;wake()}
+}
+function nudgeVol(d){
+  vol=Math.max(0,Math.min(100,(vol??50)+d));toast('Volume '+vol);
+  clearTimeout(volT);volT=setTimeout(async()=>{try{await api('/me/player/volume?volume_percent='+vol,{method:'PUT'})}catch(e){toast(e.message)}volT=null},250);
 }
 async function ctl(k){
   try{player?.activateElement?.()}catch(e){}
@@ -270,6 +281,7 @@ document.addEventListener('keydown',e=>{
   if($('#cover').hidden)return;
   if(e.key==='Escape')closeCover();
   else if(e.key===' '){e.preventDefault();ctl('toggle');wake()}
+  else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();nudgeVol(e.key==='ArrowUp'?5:-5)}
 });
 
 /* list + settings */
