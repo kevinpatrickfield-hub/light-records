@@ -38,6 +38,10 @@ import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.ui.LightText
+import com.thelightphone.sdk.ui.LightIcons
+import com.thelightphone.sdk.ui.LightBarButton
+import com.thelightphone.sdk.ui.LightTopBarCenter
+import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
 import com.thelightphone.sdk.ui.LightThemeController
@@ -95,6 +99,9 @@ class HomeViewModel(
     val flipped = MutableStateFlow(false)
     private var derivedFor: String? = null
     val nowLine = MutableStateFlow("")
+    val nowAlbum = MutableStateFlow("")
+    val nowArtist = MutableStateFlow("")
+    @Volatile private var fading = false
     val volume = MutableStateFlow<Int?>(null)
     private var volumeJob: Job? = null
 
@@ -138,6 +145,62 @@ class HomeViewModel(
 
     fun showNow() { bigCover.value = true }
 
+    /** Leave the record playing and go back to the shelf. */
+    fun toShelf() { flipped.value = false; bigCover.value = false }
+
+    private val fadeSteps = 8
+    private val fadeStepMs = 220L
+
+    /** Turns the music down to silence over about two seconds; returns the volume to come back to. */
+    private suspend fun fadeOut(): Int {
+        val level = volume.value ?: now.value?.device?.volume ?: 60
+        fading = true
+        for (i in 1..fadeSteps) {
+            runCatching { spotify.setVolume(level * (fadeSteps - i) / fadeSteps) }
+            delay(fadeStepMs)
+        }
+        return level
+    }
+
+    private suspend fun fadeIn(level: Int) {
+        for (i in 1..fadeSteps) {
+            runCatching { spotify.setVolume(level * i / fadeSteps) }
+            delay(fadeStepMs)
+        }
+        fading = false
+        volume.value = level
+    }
+
+    /** Pause and play never cut: the song fades out, and fades back in. */
+    private suspend fun gentleToggle() {
+        if (now.value?.isPlaying == true) {
+            val level = fadeOut()
+            spotify.pause()
+            delay(250)
+            runCatching { spotify.setVolume(level) }
+            fading = false
+        } else {
+            val level = volume.value ?: now.value?.device?.volume ?: 60
+            fading = true
+            runCatching { spotify.setVolume(0) }
+            spotify.resume()
+            fadeIn(level)
+        }
+    }
+
+    /** Fades out whatever is playing, starts the new music, then brings the volume back. */
+    private suspend fun gentleSwitch(start: suspend () -> Unit) {
+        if (now.value?.isPlaying == true) {
+            val level = fadeOut()
+            start()
+            delay(400)
+            runCatching { spotify.setVolume(level) }
+            fading = false
+        } else {
+            start()
+        }
+    }
+
     /** Tap the cover: flip to the back of the sleeve when we know the record's sides, otherwise pause. */
     fun tapCover() { flipped.value = !flipped.value }
 
@@ -148,7 +211,7 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val pick = pickDevice() ?: run { status.value = "Open Spotify on the laptop first."; return@launch }
-                spotify.playTracks(pick.id!!, side.map { it.uri }, song.uri)
+                gentleSwitch { spotify.playTracks(pick.id!!, side.map { it.uri }, song.uri) }
                 currentUris = side.map { it.uri }.toSet()
                 delay(900)
                 refreshNow()
@@ -281,7 +344,7 @@ class HomeViewModel(
                     else "Open the Records page on the laptop first."
                     return@launch
                 }
-                spotify.playTracks(pick.id!!, tracks.map { it.uri })
+                gentleSwitch { spotify.playTracks(pick.id!!, tracks.map { it.uri }) }
                 currentRecord = album
                 currentUris = tracks.map { it.uri }.toSet()
                 currentSides.value = allSides
@@ -308,7 +371,7 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 when (action) {
-                    "toggle" -> if (now.value?.isPlaying == true) spotify.pause() else spotify.resume()
+                    "toggle" -> gentleToggle()
                 }
                 delay(700)
                 refreshNow()
@@ -335,7 +398,7 @@ class HomeViewModel(
     private suspend fun refreshNow() {
         val st = runCatching { spotify.state() }.getOrNull()
         now.value = st
-        st?.device?.volume?.let { if (volumeJob?.isActive != true) volume.value = it }
+        st?.device?.volume?.let { if (volumeJob?.isActive != true && !fading) volume.value = it }
         val item = st?.item
         val playingAlbum = item?.album
         if (item != null && item.uri !in currentUris && playingAlbum != null &&
@@ -350,6 +413,8 @@ class HomeViewModel(
             }
         }
         val rec = currentRecord?.takeIf { item != null && item.uri in currentUris }
+        nowAlbum.value = rec?.name ?: item?.album?.name.orEmpty()
+        nowArtist.value = rec?.artistNames ?: item?.artists?.joinToString(", ") { it.name }.orEmpty()
         nowLine.value = when {
             rec != null -> listOf(rec.artistNames, rec.name).filter { it.isNotBlank() }.joinToString(" — ")
             item != null -> listOfNotNull(item.artists.joinToString(", ") { it.name }, item.album?.name).joinToString(" — ")
@@ -400,6 +465,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val sides by viewModel.sides.collectAsState()
         val selectedCover by viewModel.selectedCover.collectAsState()
         val nowLine by viewModel.nowLine.collectAsState()
+        val nowAlbum by viewModel.nowAlbum.collectAsState()
+        val nowArtist by viewModel.nowArtist.collectAsState()
         val volume by viewModel.volume.collectAsState()
         val flipped by viewModel.flipped.collectAsState()
         val currentSides by viewModel.currentSides.collectAsState()
@@ -432,60 +499,56 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                 // Playing: only the cover and one small line. Tap the cover to pause; back for the shelf.
                 val back = currentSides
                 if (bigCover && track != null && flipped) {
-                    Box(Modifier.fillMaxSize()) {
-                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 56.dp)) {
-                        item {
-                            LightText(
-                                nowLine,
-                                LightTextVariant.Micro,
-                                lighten = true,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth().lightClickable { viewModel.tapCover() }.padding(bottom = 4.dp),
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                LightText("−", LightTextVariant.Copy, lighten = true, modifier = Modifier.lightClickable { viewModel.nudgeVolume(-5) }.padding(end = 18.dp, top = 4.dp, bottom = 4.dp))
-                                LightText(volume?.toString() ?: "–", LightTextVariant.Micro, lighten = true)
-                                LightText("+", LightTextVariant.Copy, lighten = true, modifier = Modifier.lightClickable { viewModel.nudgeVolume(5) }.padding(start = 18.dp, top = 4.dp, bottom = 4.dp))
-                            }
-                        }
-                        if (back == null) item { LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(top = 18.dp)) }
-                        back?.forEachIndexed { si, songs ->
-                            item {
-                                LightText(
-                                    "side ${'A' + si}",
-                                    LightTextVariant.Micro,
-                                    lighten = true,
-                                    modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
-                                )
-                            }
-                            items(songs, key = { "$si/${it.uri}" }) { song ->
-                                val playing = song.uri == track.uri
-                                LightText(
-                                    song.name,
-                                    LightTextVariant.Copy,
-                                    lighten = !playing,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .alpha(if (playing) 1f else 0.4f)
-                                        .lightClickable { viewModel.playSong(si, song) }
-                                        .padding(vertical = 8.dp),
-                                )
-                            }
-                        }
-                    }
-                    LightText(
-                        if (now?.isPlaying == true) "pause" else "play",
-                        LightTextVariant.Copy,
-                        underline = true,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 24.dp, bottom = 16.dp)
-                            .lightClickable { viewModel.control("toggle") }
-                            .padding(8.dp),
+                    LightTopBar(
+                        leftButton = LightBarButton.LightIcon(LightIcons.BACK, onClick = { viewModel.toShelf() }),
+                        center = LightTopBarCenter.TwoLineDetail(nowAlbum, nowArtist, onClick = { viewModel.tapCover() }),
                     )
+                    Box(Modifier.fillMaxSize()) {
+                        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 64.dp)) {
+                            if (back == null) item { LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(top = 12.dp)) }
+                            back?.forEachIndexed { si, songs ->
+                                item {
+                                    LightText(
+                                        "Side ${'A' + si}",
+                                        LightTextVariant.Subheading,
+                                        modifier = Modifier.padding(top = if (si == 0) 8.dp else 24.dp, bottom = 6.dp),
+                                    )
+                                }
+                                items(songs, key = { "$si/${it.uri}" }) { song ->
+                                    val playing = song.uri == track.uri
+                                    LightText(
+                                        song.name,
+                                        LightTextVariant.Copy,
+                                        lighten = !playing,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .alpha(if (playing) 1f else 0.45f)
+                                            .lightClickable { viewModel.playSong(si, song) }
+                                            .padding(vertical = 10.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LightText("−", LightTextVariant.Copy, modifier = Modifier.lightClickable { viewModel.nudgeVolume(-5) }.padding(end = 16.dp, top = 6.dp, bottom = 6.dp))
+                            LightText(volume?.toString() ?: "–", LightTextVariant.Copy, lighten = true)
+                            LightText("+", LightTextVariant.Copy, modifier = Modifier.lightClickable { viewModel.nudgeVolume(5) }.padding(start = 16.dp, top = 6.dp, bottom = 6.dp))
+                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            LightText(
+                                if (now?.isPlaying == true) "pause" else "play",
+                                LightTextVariant.Copy,
+                                underline = true,
+                                modifier = Modifier.lightClickable { viewModel.control("toggle") }.padding(6.dp),
+                            )
+                        }
                     }
                     return@Column
                 }
