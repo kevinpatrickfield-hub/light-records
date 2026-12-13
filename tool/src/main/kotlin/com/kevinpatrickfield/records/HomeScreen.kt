@@ -15,6 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,6 +65,7 @@ import kotlinx.coroutines.launch
 private val CLIENT_ID = stringPreferencesKey("client_id")
 private val REFRESH = stringPreferencesKey("refresh_token")
 private val TARGET = stringPreferencesKey("target")
+private val SHELF = stringPreferencesKey("shelf")
 
 private const val CRATE = "vinyl"
 
@@ -102,6 +110,14 @@ class HomeViewModel(
     val sideEnded = MutableStateFlow(false)
     private var derivedFor: String? = null
     val nowLine = MutableStateFlow("")
+    /** How the shelf is shown: "crate", "grid" or "list". */
+    val shelfMode = MutableStateFlow("crate")
+    /** Covers for the shelf, by album id; only the most recent ones are kept. */
+    val covers = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
+    private val coverCache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 48
+    }
+    private val coverLoading = HashSet<String>()
     val nowAlbum = MutableStateFlow("")
     val nowArtist = MutableStateFlow("")
     @Volatile private var fading = false
@@ -124,6 +140,7 @@ class HomeViewModel(
             importKeyFile()
             val p = dataStore.data.first()
             target.value = p[TARGET] ?: "app"
+            shelfMode.value = p[SHELF] ?: "crate"
             val ok = p[CLIENT_ID] != null && p[REFRESH] != null
             hasKey.value = ok
             if (!ok) return@launch
@@ -147,6 +164,31 @@ class HomeViewModel(
     }
 
     fun showNow() { bigCover.value = true }
+
+    fun setShelfMode(mode: String) {
+        shelfMode.value = mode
+        viewModelScope.launch(Dispatchers.IO) { dataStore.edit { it[SHELF] = mode } }
+    }
+
+    /** Fetches a record's cover for the shelf, once. */
+    fun needCover(album: Album) {
+        val key = album.id
+        synchronized(coverCache) {
+            if (coverCache.containsKey(key) || !coverLoading.add(key)) return
+        }
+        val imgs = album.images
+        val url = (imgs.filter { (it.width ?: 0) in 280..700 }.maxByOrNull { it.width ?: 0 } ?: imgs.firstOrNull())?.url
+        viewModelScope.launch(Dispatchers.IO) {
+            val bmp = loadImage(url)
+            synchronized(coverCache) {
+                coverLoading.remove(key)
+                if (bmp != null) {
+                    coverCache[key] = bmp
+                    covers.value = HashMap(coverCache)
+                }
+            }
+        }
+    }
 
     /** Put the record back without playing it. */
     fun closeRecord() { selected.value = null; status.value = null }
@@ -301,7 +343,8 @@ class HomeViewModel(
                 status.value = "Make a playlist called Vinyl in Spotify and add one song from each album you want here."
                 return
             }
-            val found = (crate?.let { spotify.playlistAlbums(it.id) } ?: emptyList()) + asRecords
+            // Newest additions to the Vinyl playlist go at the front of the crate.
+            val found = (crate?.let { spotify.playlistAlbums(it.id).reversed() } ?: emptyList()) + asRecords
             albums.value = found
             status.value = if (found.isEmpty()) "Your Vinyl playlist is empty." else null
         } catch (e: Exception) {
@@ -674,36 +717,113 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                     )
                 }
 
-                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-                    if (albums.isEmpty() && loading) {
-                        item { LightText("…", LightTextVariant.Copy, lighten = true) }
+                val mode by viewModel.shelfMode.collectAsState()
+                val covers by viewModel.covers.collectAsState()
+
+                Row(Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp)) {
+                    listOf("crate", "grid", "list").forEach { m ->
+                        LightText(
+                            m,
+                            LightTextVariant.Detail,
+                            lighten = m != mode,
+                            underline = m == mode,
+                            modifier = Modifier
+                                .lightClickable { viewModel.setShelfMode(m) }
+                                .padding(end = 22.dp, top = 4.dp, bottom = 4.dp),
+                        )
                     }
-                    items(albums, key = { it.uri }) { album ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .lightClickable { viewModel.open(album) }
-                                .padding(vertical = 10.dp)
-                        ) {
-                            LightText(album.name, LightTextVariant.Copy)
-                            LightText(album.artistNames, LightTextVariant.Detail, lighten = true)
+                }
+
+                if (albums.isEmpty()) {
+                    if (loading) LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(horizontal = 24.dp))
+                    return@Column
+                }
+
+                when (mode) {
+                    "crate" -> {
+                        // One record at a time; its neighbours peek in at the sides. Swipe to flip through.
+                        val pager = rememberPagerState(pageCount = { albums.size })
+                        HorizontalPager(
+                            state = pager,
+                            contentPadding = PaddingValues(horizontal = 72.dp),
+                            pageSpacing = 14.dp,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        ) { page ->
+                            val a = albums[page]
+                            LaunchedEffect(a.id) { viewModel.needCover(a) }
+                            ShelfCover(a, covers[a.id], Modifier.fillMaxWidth()) { viewModel.open(a) }
+                        }
+                        albums.getOrNull(pager.currentPage)?.let { a ->
+                            LightText(
+                                listOf(a.artistNames, a.name).filter { it.isNotBlank() }.joinToString(" — "),
+                                LightTextVariant.Detail,
+                                lighten = true,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+                            )
                         }
                     }
-                    if (albums.isNotEmpty()) {
-                        item {
-                            LightText(
-                                if (target == "app") "plays in: Spotify app (lossless)" else "plays in: Vinyl page",
-                                LightTextVariant.Micro,
-                                underline = true,
-                                lighten = true,
-                                modifier = Modifier
-                                    .padding(vertical = 24.dp)
-                                    .lightClickable { viewModel.toggleTarget() },
-                            )
+                    "grid" -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            gridItems(albums, key = { it.uri }) { a ->
+                                LaunchedEffect(a.id) { viewModel.needCover(a) }
+                                ShelfCover(a, covers[a.id], Modifier.fillMaxWidth()) { viewModel.open(a) }
+                            }
+                        }
+                    }
+                    else -> {
+                        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                            items(albums, key = { it.uri }) { album ->
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .lightClickable { viewModel.open(album) }
+                                        .padding(vertical = 10.dp)
+                                ) {
+                                    LightText(album.name, LightTextVariant.Copy)
+                                    LightText(album.artistNames, LightTextVariant.Detail, lighten = true)
+                                }
+                            }
+                            item {
+                                LightText(
+                                    if (target == "app") "plays in: Spotify app (lossless)" else "plays in: Vinyl page",
+                                    LightTextVariant.Detail,
+                                    underline = true,
+                                    lighten = true,
+                                    modifier = Modifier
+                                        .padding(vertical = 24.dp)
+                                        .lightClickable { viewModel.toggleTarget() },
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** A record on the shelf: its cover, or its name while the cover loads. */
+@Composable
+private fun ShelfCover(album: Album, image: ImageBitmap?, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .background(LightThemeTokens.colors.background)
+            .lightClickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (image != null) {
+            CoverArt(image, Modifier.fillMaxSize())
+        } else {
+            LightText(album.name, LightTextVariant.Detail, lighten = true, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp))
         }
     }
 }
