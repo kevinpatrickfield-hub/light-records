@@ -59,6 +59,9 @@ code{overflow-wrap:anywhere;color:#fff}
 #list li button:hover,#list li button:focus-visible{outline:0;color:var(--ink)}
 #list li button.dim{color:#5a5a5a}
 #list li button.dim small{color:#444}
+.sides{display:flex;gap:28px;padding:2px 0 16px}
+.sides button{font-size:20px!important;padding:6px 0!important;width:auto!important;text-decoration:underline;text-underline-offset:6px}
+.sides span{color:var(--mute);font-size:16px;padding:8px 0}
 #list li button.on::before{content:"● ";font-size:16px;vertical-align:middle}
 .foot{margin:-20px 0 40px;display:flex;flex-wrap:wrap;gap:24px;font-size:16px;color:var(--mute)}
 .foot button{text-decoration:underline;text-underline-offset:5px}
@@ -66,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span>Records <small style="font-size:12px;color:#555">v9</small></span><button id="nowbtn" hidden>Now playing</button></div>
+  <div class="head"><span>Records <small style="font-size:12px;color:#555">v10</small></span><button id="nowbtn" hidden>Now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -168,7 +171,7 @@ function add(a){
   if(a.album_type==='single'&&(a.total_tracks||0)<4)return;
   const artist=(a.artists||[]).map(x=>x.name).join(', '),k=(a.name+'|'+artist).toLowerCase();
   if(seen.has(k))return;seen.add(k);
-  albums.push({uri:a.uri,name:a.name,artist,date:a.release_date||'',img:(a.images?.[0]||{}).url||''});
+  albums.push({id:a.id,uri:a.uri,name:a.name,artist,date:a.release_date||'',img:(a.images?.[0]||{}).url||''});
 }
 async function search(q,max){
   let off=0,lim=50;
@@ -196,13 +199,29 @@ async function load(){
   for(const n of EXTRA){try{await artistAlbums(n)}catch(e){}}
   if(!albums.length)$('#list').innerHTML='<li class="msg">Spotify didn’t return any records. Try again in a minute.</li>';
 }
+let openId=null;const sideCache={};
+function sidesHtml(a){
+  const sd=sideCache[a.id];
+  if(!sd)return '<div class="sides"><span>Loading…</span></div>';
+  return '<div class="sides">'+sd.map((t,k)=>`<button data-side="${k}">Side ${'AB'[k]||k+1} <small style="display:inline;font-size:16px">${t.length} songs</small></button>`).join('')+'</div>';
+}
 function render(){
   albums.sort((a,b)=>b.date.localeCompare(a.date));
-  $('#list').innerHTML=albums.map((a,i)=>`<li><button data-i="${i}" class="${playingUri?(a.uri===playingUri?'on':'dim'):''}">${esc(a.name)}<small>${esc(a.artist)}${a.date?' · '+esc(a.date.slice(0,4)):''}</small></button></li>`).join('');
+  $('#list').innerHTML=albums.map((a,i)=>`<li><button data-i="${i}" class="${playingUri?(a.uri===playingUri?'on':'dim'):''}">${esc(a.name)}<small>${esc(a.artist)}${a.date?' · '+esc(a.date.slice(0,4)):''}</small></button>${a.id===openId?sidesHtml(a):''}</li>`).join('');
+}
+async function loadSides(a){
+  if(sideCache[a.id])return;
+  const t=[];let url=`/albums/${a.id}/tracks?limit=50`;
+  while(url&&t.length<400){
+    let r;try{r=await api(url)}catch(e){if(e.status===400&&url.includes('limit=50')){url=url.replace('limit=50','limit=10');continue}throw e}
+    (r?.items||[]).forEach(x=>x?.uri&&t.push(x.uri));
+    url=r?.next?r.next.replace('https://api.spotify.com/v1',''):null;
+  }
+  const h=Math.ceil(t.length/2);sideCache[a.id]=t.length<2?[t]:[t.slice(0,h),t.slice(h)];
 }
 
 /* playback */
-async function play(a){
+async function play(a,uris){
   try{player?.activateElement?.()}catch(e){}
   openCover(a.img);
   try{
@@ -211,8 +230,8 @@ async function play(a){
       const p=(via==='app'&&l.find(x=>x.type==='Computer'))||l.find(x=>x.is_active)||l[0];
       if(!p){const seen=(d?.devices||[]).map(x=>x.name).join(', ')||'none';throw new Error((via==='app'?'Spotify can’t see your Spotify app yet. In the app, play any song for a second, then try again.':'No Spotify player found. Open Spotify on this laptop, then try again.')+' (Players Spotify sees: '+seen+')')}dev=p.id}
     try{await api('/me/player/shuffle?state=false&device_id='+encodeURIComponent(dev),{method:'PUT'})}catch(e){}
-    await api('/me/player/play?device_id='+encodeURIComponent(dev),{method:'PUT',body:JSON.stringify({context_uri:a.uri,offset:{position:0},position_ms:0})});
-    playingUri=a.uri;render();$('#nowbtn').hidden=false;
+    await api('/me/player/play?device_id='+encodeURIComponent(dev),{method:'PUT',body:JSON.stringify({uris,position_ms:0})});
+    playingUri=a.uri;openId=null;render();$('#nowbtn').hidden=false;
     if(dev!==deviceId)startPolling();
   }catch(e){toast(e.status===403?'Spotify only lets outside apps play music on Premium accounts.':e.message);closeCover()}
 }
@@ -271,7 +290,16 @@ document.addEventListener('keydown',e=>{
 });
 
 /* list + settings */
-$('#list').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)play(albums[+b.dataset.i])});
+$('#list').addEventListener('click',async e=>{
+  const sb=e.target.closest('[data-side]');
+  if(sb){const a=albums.find(x=>x.id===openId);if(a)play(a,sideCache[a.id][+sb.dataset.side]);return}
+  const b=e.target.closest('[data-i]');if(!b)return;
+  const a=albums[+b.dataset.i];
+  if(openId===a.id){openId=null;render();return}
+  openId=a.id;render();
+  try{await loadSides(a)}catch(err){toast(err.message)}
+  if(openId===a.id)render();
+});
 function viaLabel(){$('#via').textContent=via==='app'?'Playing in: Spotify app (lossless)':'Playing in: this page'}
 $('#via').addEventListener('click',()=>{via=via==='app'?'page':'app';LS.set('rs_via',via);viaLabel()});
 $('#phone').addEventListener('click',()=>login('phone'));

@@ -84,6 +84,10 @@ class HomeViewModel(
     /** "page" = the Records page on the laptop, "app" = the Spotify desktop app (lossless). */
     val target = MutableStateFlow("app")
     val cover = MutableStateFlow<ImageBitmap?>(null)
+    /** The record pulled out to choose a side, its two sides (track URIs) and its cover. */
+    val selected = MutableStateFlow<Album?>(null)
+    val sides = MutableStateFlow<List<List<String>>?>(null)
+    val selectedCover = MutableStateFlow<ImageBitmap?>(null)
     val bigCover = MutableStateFlow(false)
     private var coverUrl: String? = null
     private var pollJob: Job? = null
@@ -208,23 +212,56 @@ class HomeViewModel(
         }
     }
 
-    fun play(album: Album) {
+    fun open(album: Album) {
+        selected.value = album
+        sides.value = null
+        selectedCover.value = null
+        status.value = null
         viewModelScope.launch(Dispatchers.IO) {
-            status.value = "Starting ${album.name}…"
+            launch { selectedCover.value = loadImage(album.images.maxByOrNull { it.width ?: 0 }?.url) }
             try {
-                val devices = spotify.devices().filter { it.id != null }
-                val pick = if (target.value == "app") {
-                    devices.firstOrNull { it.type.equals("Computer", true) && it.name != PAGE_DEVICE }
-                } else {
-                    devices.firstOrNull { it.name == PAGE_DEVICE }
-                } ?: devices.firstOrNull { it.isActive } ?: devices.firstOrNull()
+                val tracks = spotify.albumTracks(album.id)
+                val half = (tracks.size + 1) / 2
+                if (selected.value?.id == album.id) {
+                    sides.value = if (tracks.size < 2) listOf(tracks) else listOf(tracks.take(half), tracks.drop(half))
+                }
+            } catch (e: Exception) {
+                status.value = message(e)
+            }
+        }
+    }
+
+    override fun onBackPressed(): Boolean {
+        if (bigCover.value) { bigCover.value = false; return true }
+        if (selected.value != null) { selected.value = null; status.value = null; return true }
+        return false
+    }
+
+    private suspend fun pickDevice(): Device? {
+        val devices = spotify.devices().filter { it.id != null }
+        return if (target.value == "app") {
+            devices.firstOrNull { it.type.equals("Computer", true) && it.name != PAGE_DEVICE }
+        } else {
+            devices.firstOrNull { it.name == PAGE_DEVICE }
+        } ?: devices.firstOrNull { it.isActive } ?: devices.firstOrNull()
+    }
+
+    fun playSide(index: Int) {
+        val album = selected.value ?: return
+        val tracks = sides.value?.getOrNull(index) ?: return
+        val side = ('A' + index).toString()
+        viewModelScope.launch(Dispatchers.IO) {
+            status.value = "Putting on side $side…"
+            try {
+                val pick = pickDevice()
                 if (pick == null) {
                     status.value = if (target.value == "app") "Open Spotify on the laptop first."
                     else "Open the Records page on the laptop first."
                     return@launch
                 }
-                spotify.playAlbum(pick.id!!, album.uri)
-                status.value = "Playing on ${pick.name}"
+                spotify.playTracks(pick.id!!, tracks)
+                status.value = "${album.name}, side $side"
+                selected.value = null
                 delay(1200)
                 refreshNow()
             } catch (e: Exception) {
@@ -233,13 +270,18 @@ class HomeViewModel(
         }
     }
 
+    private suspend fun loadImage(url: String?): ImageBitmap? = url?.let { u ->
+        runCatching {
+            val b = spotify.imageBytes(u)
+            BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap()
+        }.getOrNull()
+    }
+
     fun control(action: String) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 when (action) {
                     "toggle" -> if (now.value?.isPlaying == true) spotify.pause() else spotify.resume()
-                    "next" -> spotify.next()
-                    "prev" -> spotify.previous()
                 }
                 delay(700)
                 refreshNow()
@@ -270,12 +312,7 @@ class HomeViewModel(
         val url = imgs.maxByOrNull { it.width ?: 0 }?.url
         if (url != coverUrl) {
             coverUrl = url
-            cover.value = url?.let { u ->
-                runCatching {
-                    val b = spotify.imageBytes(u)
-                    BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap()
-                }.getOrNull()
-            }
+            cover.value = loadImage(url)
         }
     }
 
@@ -312,6 +349,9 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val target by viewModel.target.collectAsState()
         val cover by viewModel.cover.collectAsState()
         val bigCover by viewModel.bigCover.collectAsState()
+        val selected by viewModel.selected.collectAsState()
+        val sides by viewModel.sides.collectAsState()
+        val selectedCover by viewModel.selectedCover.collectAsState()
 
         LightTheme(colors = themeColors) {
             Column(
@@ -332,6 +372,38 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                             lighten = true,
                             modifier = Modifier.padding(top = 12.dp),
                         )
+                    }
+                    return@Column
+                }
+
+                val sel = selected
+                if (sel != null) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                        selectedCover?.let {
+                            CoverArt(it, Modifier.fillMaxWidth(0.62f).aspectRatio(1f))
+                        }
+                        LightText(sel.name, LightTextVariant.Copy, modifier = Modifier.padding(top = 14.dp))
+                        LightText(
+                            listOf(sel.artistNames, sel.year).filter { it.isNotBlank() }.joinToString(" · "),
+                            LightTextVariant.Detail,
+                            lighten = true,
+                        )
+                        status?.let { LightText(it, LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 8.dp)) }
+                        val sd = sides
+                        if (sd == null) {
+                            LightText("Loading…", LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 16.dp))
+                        } else {
+                            sd.forEachIndexed { i, tracks ->
+                                LightText(
+                                    "side ${'A' + i} · ${tracks.size} songs",
+                                    LightTextVariant.Copy,
+                                    underline = true,
+                                    modifier = Modifier
+                                        .padding(top = 16.dp)
+                                        .lightClickable { viewModel.playSide(i) },
+                                )
+                            }
+                        }
                     }
                     return@Column
                 }
@@ -393,7 +465,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .lightClickable { viewModel.play(album) }
+                                .lightClickable { viewModel.open(album) }
                                 .padding(vertical = 10.dp)
                         ) {
                             LightText(album.name, LightTextVariant.Copy)
