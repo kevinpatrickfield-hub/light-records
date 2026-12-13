@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v18</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v19</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -300,6 +300,7 @@ function closeCover(){$('#cover').hidden=true;if(document.fullscreenElement)docu
 function wake(){const c=$('#cover');c.classList.add('ui');clearTimeout(uiT);uiT=setTimeout(()=>c.classList.remove('ui'),2500)}
 $('#cover').addEventListener('pointermove',wake);
 $('#art').addEventListener('click',()=>{ctl('toggle');wake()});
+$('#cover').addEventListener('click',e=>{if(e.target===e.currentTarget)closeCover()});
 $('#line').addEventListener('click',()=>{if(flipTo!=null&&current){play(current.rec,current.sides[flipTo],flipTo)}else closeCover()});
 document.querySelectorAll('[data-c]').forEach(b=>b.addEventListener('click',()=>{ctl(b.dataset.c);wake()}));
 $('#nowbtn').addEventListener('click',()=>openCover());
