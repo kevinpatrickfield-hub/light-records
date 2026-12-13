@@ -21,8 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -605,14 +603,13 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
     }
 }
 
-/** Covers are shown in greyscale, to sit right on the Light Phone's black-and-white screen. */
+/** Album covers in full color: the Light Phone III's panel can show it, as its camera and photos do. */
 @Composable
 private fun CoverArt(image: ImageBitmap, modifier: Modifier) {
     Image(
         bitmap = image,
         contentDescription = "Album cover",
         contentScale = ContentScale.Crop,
-        colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
         modifier = modifier,
     )
 }
