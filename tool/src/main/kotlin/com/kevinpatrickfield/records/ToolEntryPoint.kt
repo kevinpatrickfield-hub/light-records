@@ -22,13 +22,13 @@ object ToolEntryPoint : LightEntryPoint {
 
     override fun getToolManagerManifest(): ClientToolManifest {
         return ClientToolManifest(
-            title = "Records",
+            title = "Vinyl",
             roots = listOf(
                 ClientLeafNode(
                     FileBrowserSpec(
                         label = "Spotify key",
                         path = KEY_DIR,
-                        headerText = "Upload the records-key.txt file from the Records page on your laptop.",
+                        headerText = "Upload the records-key.txt file from the Vinyl page on your laptop.",
                     )
                 )
             )

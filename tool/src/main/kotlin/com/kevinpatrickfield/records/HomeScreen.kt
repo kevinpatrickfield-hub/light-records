@@ -3,6 +3,7 @@ package com.kevinpatrickfield.records
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
@@ -40,8 +42,6 @@ import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
 import com.thelightphone.sdk.ui.LightThemeController
 import com.thelightphone.sdk.ui.LightThemeTokens
-import com.thelightphone.sdk.ui.LightTopBar
-import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.lightClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -69,7 +69,7 @@ private fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normal
     .replace(Regex("\\p{M}+"), "").lowercase().trim()
 
 /** The name the laptop page uses as a Spotify speaker. */
-private const val PAGE_DEVICE = "Records"
+private const val PAGE_DEVICE = "Vinyl"
 
 class HomeViewModel(
     private val dataStore: DataStore<Preferences>,
@@ -91,6 +91,7 @@ class HomeViewModel(
     val bigCover = MutableStateFlow(false)
     private var coverUrl: String? = null
     private var pollJob: Job? = null
+    private var firstShow = true
 
     private val spotify = Spotify(
         loadKey = {
@@ -111,8 +112,10 @@ class HomeViewModel(
             val ok = p[CLIENT_ID] != null && p[REFRESH] != null
             hasKey.value = ok
             if (!ok) return@launch
-            if (albums.value.isEmpty()) loadAlbums()
             refreshNow()
+            if (firstShow && now.value?.isPlaying == true) bigCover.value = true
+            firstShow = false
+            if (albums.value.isEmpty()) loadAlbums()
         }
         pollJob?.cancel()
         pollJob = viewModelScope.launch(Dispatchers.IO) {
@@ -128,7 +131,7 @@ class HomeViewModel(
         pollJob?.cancel()
     }
 
-    fun toggleBigCover() { bigCover.value = !bigCover.value }
+    fun showNow() { bigCover.value = true }
 
     /** Picks up a key file dropped in through the Tool Manager, saves it, then deletes the file. */
     private suspend fun importKeyFile() {
@@ -264,6 +267,7 @@ class HomeViewModel(
                 selected.value = null
                 delay(1200)
                 refreshNow()
+                bigCover.value = true
             } catch (e: Exception) {
                 status.value = message(e)
             }
@@ -358,16 +362,15 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                 modifier = Modifier
                     .fillMaxSize()
                     .background(LightThemeTokens.colors.background)
+                    .padding(top = 24.dp)
             ) {
-                LightTopBar(center = LightTopBarCenter.Text("Records", onClick = { viewModel.refresh() }))
-
                 if (hasKey == false) {
                     Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
                         LightText("Needs a Spotify key.", LightTextVariant.Copy)
                         LightText(
-                            "On the laptop, open the Records page and choose Phone key. " +
+                            "On the laptop, open the Vinyl page and choose Phone key. " +
                                 "Then open Settings, Developer, Tool Manager on this phone and upload " +
-                                "the file to Records, Spotify key. Come back here after.",
+                                "the file to Vinyl, Spotify key. Come back here after.",
                             LightTextVariant.Detail,
                             lighten = true,
                             modifier = Modifier.padding(top = 12.dp),
@@ -376,26 +379,63 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                     return@Column
                 }
 
+                val track = now?.item
+                val art = cover
+
+                // Playing: only the cover and one small line. Tap the cover to pause; back for the shelf.
+                if (bigCover && track != null) {
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val paused = now?.isPlaying != true
+                        if (art != null) {
+                            CoverArt(
+                                art,
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .alpha(if (paused) 0.45f else 1f)
+                                    .lightClickable { viewModel.control("toggle") },
+                            )
+                        }
+                        LightText(
+                            listOfNotNull(track.artists.joinToString(", ") { it.name }, track.album?.name)
+                                .joinToString(" — "),
+                            LightTextVariant.Micro,
+                            lighten = true,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                    return@Column
+                }
+
+                // A record pulled out: choose a side.
                 val sel = selected
                 if (sel != null) {
                     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
                         selectedCover?.let {
                             CoverArt(it, Modifier.fillMaxWidth(0.62f).aspectRatio(1f))
                         }
-                        LightText(sel.name, LightTextVariant.Copy, modifier = Modifier.padding(top = 14.dp))
                         LightText(
-                            listOf(sel.artistNames, sel.year).filter { it.isNotBlank() }.joinToString(" · "),
+                            listOf(sel.artistNames, sel.name).filter { it.isNotBlank() }.joinToString(" — "),
                             LightTextVariant.Detail,
                             lighten = true,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 12.dp),
                         )
                         status?.let { LightText(it, LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 8.dp)) }
                         val sd = sides
                         if (sd == null) {
-                            LightText("Loading…", LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 16.dp))
+                            LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(top = 16.dp))
                         } else {
-                            sd.forEachIndexed { i, tracks ->
+                            sd.forEachIndexed { i, _ ->
                                 LightText(
-                                    "side ${'A' + i} · ${tracks.size} songs",
+                                    "side ${'A' + i}",
                                     LightTextVariant.Copy,
                                     underline = true,
                                     modifier = Modifier
@@ -408,46 +448,21 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                     return@Column
                 }
 
-                val track = now?.item
-                val art = cover
-                if (track != null && bigCover && art != null) {
-                    Column(Modifier.padding(horizontal = 24.dp)) {
-                        CoverArt(art, Modifier.fillMaxWidth().aspectRatio(1f).lightClickable { viewModel.toggleBigCover() })
-                        LightText(track.name, LightTextVariant.Copy, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
-                        LightText(track.artists.joinToString(", ") { it.name }, LightTextVariant.Detail, lighten = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(Modifier.padding(top = 10.dp)) {
-                            ControlText(if (now?.isPlaying == true) "pause" else "play") { viewModel.control("toggle") }
-                        }
-                    }
-                    return@Column
-                }
+                // The shelf.
                 if (track != null) {
-                    Row(Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (art != null) {
-                        CoverArt(art, Modifier.size(72.dp).lightClickable { viewModel.toggleBigCover() })
-                    }
-                    Column(Modifier.padding(start = if (art != null) 14.dp else 0.dp)) {
-                        LightText(
-                            track.name,
-                            LightTextVariant.Copy,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        LightText(
-                            listOfNotNull(track.artists.joinToString(", ") { it.name }, track.album?.name)
-                                .joinToString(" · "),
-                            LightTextVariant.Detail,
-                            lighten = true,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(Modifier.padding(top = 8.dp)) {
-                            ControlText(if (now?.isPlaying == true) "pause" else "play") { viewModel.control("toggle") }
-                        }
-                    }
-                    }
+                    LightText(
+                        listOfNotNull(track.artists.joinToString(", ") { it.name }, track.album?.name)
+                            .joinToString(" — "),
+                        LightTextVariant.Micro,
+                        lighten = true,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(horizontal = 24.dp)
+                            .padding(bottom = 8.dp)
+                            .lightClickable { viewModel.showNow() },
+                    )
                 }
-
                 status?.let {
                     LightText(
                         it,
@@ -459,7 +474,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
 
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
                     if (albums.isEmpty() && loading) {
-                        item { LightText("Loading…", LightTextVariant.Detail, lighten = true) }
+                        item { LightText("…", LightTextVariant.Copy, lighten = true) }
                     }
                     items(albums, key = { it.uri }) { album ->
                         Column(
@@ -469,18 +484,14 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 .padding(vertical = 10.dp)
                         ) {
                             LightText(album.name, LightTextVariant.Copy)
-                            LightText(
-                                listOf(album.artistNames, album.year).filter { it.isNotBlank() }.joinToString(" · "),
-                                LightTextVariant.Detail,
-                                lighten = true,
-                            )
+                            LightText(album.artistNames, LightTextVariant.Detail, lighten = true)
                         }
                     }
                     if (albums.isNotEmpty()) {
                         item {
                             LightText(
-                                if (target == "app") "playing on: Spotify app (lossless)" else "playing on: Records page",
-                                LightTextVariant.Detail,
+                                if (target == "app") "plays in: Spotify app (lossless)" else "plays in: Vinyl page",
+                                LightTextVariant.Micro,
                                 underline = true,
                                 lighten = true,
                                 modifier = Modifier
@@ -504,17 +515,5 @@ private fun CoverArt(image: ImageBitmap, modifier: Modifier) {
         contentScale = ContentScale.Crop,
         colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
         modifier = modifier,
-    )
-}
-
-@Composable
-private fun ControlText(label: String, onClick: () -> Unit) {
-    LightText(
-        label,
-        LightTextVariant.Copy,
-        underline = true,
-        modifier = Modifier
-            .padding(end = 28.dp)
-            .lightClickable(onClick = onClick),
     )
 }
