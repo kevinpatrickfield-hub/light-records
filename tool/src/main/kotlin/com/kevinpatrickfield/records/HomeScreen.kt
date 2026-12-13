@@ -148,6 +148,9 @@ class HomeViewModel(
 
     fun showNow() { bigCover.value = true }
 
+    /** Put the record back without playing it. */
+    fun closeRecord() { selected.value = null; status.value = null }
+
     /** Put the other side on, from the playing screen. */
     fun flipRecord() {
         val all = currentSides.value ?: return
@@ -613,6 +616,9 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                 // A record pulled out: choose a side.
                 val sel = selected
                 if (sel != null) {
+                    LightTopBar(
+                        leftButton = LightBarButton.LightIcon(LightIcons.BACK, onClick = { viewModel.closeRecord() }),
+                    )
                     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
                         selectedCover?.let {
                             CoverArt(it, Modifier.fillMaxWidth(0.62f).aspectRatio(1f))
