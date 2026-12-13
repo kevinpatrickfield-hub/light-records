@@ -94,6 +94,7 @@ class HomeViewModel(
     /** Both sides of the record on the turntable, for the back of the sleeve. */
     val currentSides = MutableStateFlow<List<List<Song>>?>(null)
     val flipped = MutableStateFlow(false)
+    private var derivedFor: String? = null
     val nowLine = MutableStateFlow("")
     val volume = MutableStateFlow<Int?>(null)
     private var volumeJob: Job? = null
@@ -139,9 +140,7 @@ class HomeViewModel(
     fun showNow() { bigCover.value = true }
 
     /** Tap the cover: flip to the back of the sleeve when we know the record's sides, otherwise pause. */
-    fun tapCover() {
-        if (currentSides.value != null) flipped.value = !flipped.value else control("toggle")
-    }
+    fun tapCover() { flipped.value = !flipped.value }
 
     /** A song on the back of the sleeve: the playing one pauses or resumes; any other plays from there. */
     fun playSong(sideIndex: Int, song: Song) {
@@ -339,6 +338,18 @@ class HomeViewModel(
         now.value = st
         st?.device?.volume?.let { if (volumeJob?.isActive != true) volume.value = it }
         val item = st?.item
+        val playingAlbum = item?.album
+        if (item != null && item.uri !in currentUris && playingAlbum != null &&
+            playingAlbum.id.isNotEmpty() && playingAlbum.id != derivedFor
+        ) {
+            derivedFor = playingAlbum.id
+            runCatching { spotify.albumTracks(playingAlbum.id) }.getOrNull()?.let { songs ->
+                val half = (songs.size + 1) / 2
+                currentSides.value = if (songs.size < 2) listOf(songs) else listOf(songs.take(half), songs.drop(half))
+                currentRecord = playingAlbum
+                currentUris = songs.map { it.uri }.toSet()
+            }
+        }
         val rec = currentRecord?.takeIf { item != null && item.uri in currentUris }
         nowLine.value = when {
             rec != null -> listOf(rec.artistNames, rec.name).filter { it.isNotBlank() }.joinToString(" — ")
@@ -421,7 +432,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
 
                 // Playing: only the cover and one small line. Tap the cover to pause; back for the shelf.
                 val back = currentSides
-                if (bigCover && track != null && flipped && back != null) {
+                if (bigCover && track != null && flipped) {
                     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
                         item {
                             LightText(
@@ -430,10 +441,16 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 lighten = true,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth().lightClickable { viewModel.tapCover() }.padding(bottom = 8.dp),
+                                modifier = Modifier.fillMaxWidth().lightClickable { viewModel.tapCover() }.padding(bottom = 4.dp),
                             )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                LightText("−", LightTextVariant.Copy, lighten = true, modifier = Modifier.lightClickable { viewModel.nudgeVolume(-5) }.padding(end = 18.dp, top = 4.dp, bottom = 4.dp))
+                                LightText(volume?.toString() ?: "–", LightTextVariant.Micro, lighten = true)
+                                LightText("+", LightTextVariant.Copy, lighten = true, modifier = Modifier.lightClickable { viewModel.nudgeVolume(5) }.padding(start = 18.dp, top = 4.dp, bottom = 4.dp))
+                            }
                         }
-                        back.forEachIndexed { si, songs ->
+                        if (back == null) item { LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(top = 18.dp)) }
+                        back?.forEachIndexed { si, songs ->
                             item {
                                 LightText(
                                     "side ${'A' + si}",
@@ -478,19 +495,6 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                     .alpha(if (paused) 0.45f else 1f)
                                     .lightClickable { viewModel.tapCover() },
                             )
-                        }
-                        LightText(
-                            nowLine,
-                            LightTextVariant.Micro,
-                            lighten = true,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            LightText("−", LightTextVariant.Copy, lighten = true, modifier = Modifier.lightClickable { viewModel.nudgeVolume(-5) }.padding(horizontal = 18.dp))
-                            LightText(volume?.toString() ?: "–", LightTextVariant.Micro, lighten = true)
-                            LightText("+", LightTextVariant.Copy, lighten = true, modifier = Modifier.lightClickable { viewModel.nudgeVolume(5) }.padding(horizontal = 18.dp))
                         }
                     }
                     return@Column
