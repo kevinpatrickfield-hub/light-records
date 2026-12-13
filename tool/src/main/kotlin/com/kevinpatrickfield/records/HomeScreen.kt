@@ -4,6 +4,12 @@ import android.graphics.BitmapFactory
 import android.view.KeyEvent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,7 +119,9 @@ class HomeViewModel(
     private var derivedFor: String? = null
     val nowLine = MutableStateFlow("")
     /** How the shelf is shown: "crate", "grid" or "list". */
-    val shelfMode = MutableStateFlow("crate")
+    val shelfMode = MutableStateFlow("grid")
+    /** The record on the turntable, so the shelf can mark it. */
+    val playingId = MutableStateFlow<String?>(null)
     /** Covers for the shelf, by album id; only the most recent ones are kept. */
     val covers = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     private val coverCache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
@@ -142,7 +150,7 @@ class HomeViewModel(
             importKeyFile()
             val p = dataStore.data.first()
             target.value = p[TARGET] ?: "app"
-            shelfMode.value = p[SHELF] ?: "crate"
+            shelfMode.value = (p[SHELF] ?: "grid").let { if (it == "list") "list" else "grid" }
             val ok = p[CLIENT_ID] != null && p[REFRESH] != null
             hasKey.value = ok
             if (!ok) return@launch
@@ -511,6 +519,7 @@ class HomeViewModel(
             }
         }
         val rec = currentRecord?.takeIf { item != null && item.uri in currentUris }
+        playingId.value = rec?.id
         val sideSongs = currentSides.value?.getOrNull(currentSide.value)
         sideEnded.value = st != null && !st.isPlaying && item != null && rec != null &&
             sideSongs?.lastOrNull()?.uri == item.uri &&
@@ -728,97 +737,54 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                     return@Column
                 }
 
-                // The shelf.
-                if (track != null) {
-                    LightText(
-                        nowLine,
-                        LightTextVariant.Micro,
-                        lighten = true,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(horizontal = 24.dp)
-                            .padding(bottom = 8.dp)
-                            .lightClickable { viewModel.showNow() },
-                    )
-                }
-                status?.let {
-                    LightText(
-                        it,
-                        LightTextVariant.Detail,
-                        lighten = true,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                    )
-                }
-
+                // The shelf: covers only. Hold anywhere for 7 seconds to switch between covers and names.
                 val mode by viewModel.shelfMode.collectAsState()
                 val covers by viewModel.covers.collectAsState()
-
-                Row(Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp)) {
-                    listOf("crate", "grid", "list").forEach { m ->
-                        LightText(
-                            m,
-                            LightTextVariant.Detail,
-                            lighten = m != mode,
-                            underline = m == mode,
-                            modifier = Modifier
-                                .lightClickable { viewModel.setShelfMode(m) }
-                                .padding(end = 22.dp, top = 4.dp, bottom = 4.dp),
-                        )
+                val playingId by viewModel.playingId.collectAsState()
+                val holdToSwitch = Modifier.pointerInput(mode) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val released = withTimeoutOrNull(7000) { waitForUpOrCancellation(PointerEventPass.Initial) }
+                        if (released == null) viewModel.setShelfMode(if (mode == "list") "grid" else "list")
                     }
                 }
-
+                status?.let {
+                    LightText(it, LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+                }
                 if (albums.isEmpty()) {
                     if (loading) LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(horizontal = 24.dp))
                     return@Column
                 }
 
                 when (mode) {
-                    "crate" -> {
-                        // One record at a time; its neighbours peek in at the sides. Swipe to flip through.
-                        val pager = rememberPagerState(pageCount = { albums.size })
-                        HorizontalPager(
-                            state = pager,
-                            contentPadding = PaddingValues(horizontal = 72.dp),
-                            pageSpacing = 14.dp,
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        ) { page ->
-                            val a = albums[page]
-                            LaunchedEffect(a.id) { viewModel.needCover(a) }
-                            ShelfCover(a, covers[a.id], Modifier.fillMaxWidth()) { viewModel.open(a) }
-                        }
-                        albums.getOrNull(pager.currentPage)?.let { a ->
-                            LightText(
-                                listOf(a.artistNames, a.name).filter { it.isNotBlank() }.joinToString(" — "),
-                                LightTextVariant.Detail,
-                                lighten = true,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
-                            )
-                        }
-                    }
                     "grid" -> {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(2),
                             contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().then(holdToSwitch),
                         ) {
                             gridItems(albums, key = { it.uri }) { a ->
                                 LaunchedEffect(a.id) { viewModel.needCover(a) }
-                                ShelfCover(a, covers[a.id], Modifier.fillMaxWidth()) { viewModel.open(a) }
+                                val onTurntable = a.id == playingId
+                                ShelfCover(
+                                    a,
+                                    covers[a.id],
+                                    Modifier.fillMaxWidth().then(
+                                        if (onTurntable) Modifier.border(3.dp, LightThemeTokens.colors.content) else Modifier
+                                    ),
+                                ) { if (onTurntable) viewModel.showNow() else viewModel.open(a) }
                             }
                         }
                     }
                     else -> {
-                        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp).then(holdToSwitch)) {
                             items(albums, key = { it.uri }) { album ->
                                 Column(
                                     Modifier
                                         .fillMaxWidth()
-                                        .lightClickable { viewModel.open(album) }
+                                        .lightClickable { if (album.id == playingId) viewModel.showNow() else viewModel.open(album) }
                                         .padding(vertical = 10.dp)
                                 ) {
                                     LightText(album.name, LightTextVariant.Copy)
@@ -850,15 +816,11 @@ private fun ShelfCover(album: Album, image: ImageBitmap?, modifier: Modifier, on
     Box(
         modifier
             .aspectRatio(1f)
-            .background(LightThemeTokens.colors.background)
+            .background(androidx.compose.ui.graphics.Color(0xFF1A1A1A))
             .lightClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (image != null) {
-            CoverArt(image, Modifier.fillMaxSize())
-        } else {
-            LightText(album.name, LightTextVariant.Detail, lighten = true, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp))
-        }
+        if (image != null) CoverArt(image, Modifier.fillMaxSize())
     }
 }
 
