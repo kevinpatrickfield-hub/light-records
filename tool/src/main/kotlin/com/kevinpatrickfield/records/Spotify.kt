@@ -114,6 +114,7 @@ internal data class DevicesResponse(val devices: List<Device> = emptyList())
 data class Track(
     val uri: String = "",
     val name: String = "",
+    @SerialName("duration_ms") val durationMs: Long = 0,
     val artists: List<Artist> = emptyList(),
     val album: Album? = null,
 )
@@ -121,6 +122,7 @@ data class Track(
 @Serializable
 data class PlayerState(
     @SerialName("is_playing") val isPlaying: Boolean = false,
+    @SerialName("progress_ms") val progressMs: Long? = 0,
     val item: Track? = null,
     val device: Device? = null,
 )

@@ -97,6 +97,9 @@ class HomeViewModel(
     /** Both sides of the record on the turntable, for the back of the sleeve. */
     val currentSides = MutableStateFlow<List<List<Song>>?>(null)
     val flipped = MutableStateFlow(false)
+    val currentSide = MutableStateFlow(0)
+    /** True when a side has played to its end: time to flip the record. */
+    val sideEnded = MutableStateFlow(false)
     private var derivedFor: String? = null
     val nowLine = MutableStateFlow("")
     val nowAlbum = MutableStateFlow("")
@@ -144,6 +147,15 @@ class HomeViewModel(
     }
 
     fun showNow() { bigCover.value = true }
+
+    /** Put the other side on, from the playing screen. */
+    fun flipRecord() {
+        val all = currentSides.value ?: return
+        val album = currentRecord ?: return
+        sides.value = all
+        selected.value = album
+        playSide((currentSide.value + 1) % all.size)
+    }
 
     /** Leave the record playing and go back to the shelf. */
     fun toShelf() { flipped.value = false; bigCover.value = false }
@@ -213,6 +225,8 @@ class HomeViewModel(
                 val pick = pickDevice() ?: run { status.value = "Open Spotify on the laptop first."; return@launch }
                 gentleSwitch { spotify.playTracks(pick.id!!, side.map { it.uri }, song.uri) }
                 currentUris = side.map { it.uri }.toSet()
+                currentSide.value = sideIndex
+                sideEnded.value = false
                 delay(900)
                 refreshNow()
             } catch (e: Exception) {
@@ -344,9 +358,12 @@ class HomeViewModel(
                     else "Open the Records page on the laptop first."
                     return@launch
                 }
+                // One side at a time, like vinyl: it stops at the end and asks to be flipped.
                 gentleSwitch { spotify.playTracks(pick.id!!, tracks.map { it.uri }) }
                 currentRecord = album
                 currentUris = tracks.map { it.uri }.toSet()
+                currentSide.value = index
+                sideEnded.value = false
                 currentSides.value = allSides
                 flipped.value = false
                 status.value = "${album.name}, side $side"
@@ -410,9 +427,14 @@ class HomeViewModel(
                 currentSides.value = if (songs.size < 2) listOf(songs) else listOf(songs.take(half), songs.drop(half))
                 currentRecord = playingAlbum
                 currentUris = songs.map { it.uri }.toSet()
+                currentSide.value = if (songs.indexOfFirst { it.uri == item.uri } >= half) 1 else 0
             }
         }
         val rec = currentRecord?.takeIf { item != null && item.uri in currentUris }
+        val sideSongs = currentSides.value?.getOrNull(currentSide.value)
+        sideEnded.value = st != null && !st.isPlaying && item != null && rec != null &&
+            sideSongs?.lastOrNull()?.uri == item.uri &&
+            (st.progressMs ?: 0L).let { p -> p == 0L || p >= item.durationMs - 3000 }
         nowAlbum.value = rec?.name ?: item?.album?.name.orEmpty()
         nowArtist.value = rec?.artistNames ?: item?.artists?.joinToString(", ") { it.name }.orEmpty()
         nowLine.value = when {
@@ -469,6 +491,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val nowArtist by viewModel.nowArtist.collectAsState()
         val volume by viewModel.volume.collectAsState()
         val flipped by viewModel.flipped.collectAsState()
+        val sideEnded by viewModel.sideEnded.collectAsState()
+        val currentSideIdx by viewModel.currentSide.collectAsState()
         val currentSides by viewModel.currentSides.collectAsState()
 
         LightTheme(colors = themeColors) {
@@ -568,6 +592,18 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                     .aspectRatio(1f)
                                     .alpha(if (paused) 0.45f else 1f)
                                     .lightClickable { viewModel.tapCover() },
+                            )
+                        }
+                        val sideCount = currentSides?.size ?: 0
+                        if (sideEnded && sideCount > 1) {
+                            LightText(
+                                "flip to side ${'A' + ((currentSideIdx + 1) % sideCount)}",
+                                LightTextVariant.Copy,
+                                underline = true,
+                                modifier = Modifier
+                                    .padding(top = 16.dp)
+                                    .lightClickable { viewModel.flipRecord() }
+                                    .padding(6.dp),
                             )
                         }
                     }

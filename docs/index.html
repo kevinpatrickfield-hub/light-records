@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v14</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v16</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -185,7 +185,7 @@ async function load(){
   render();
   if(!albums.length)$('#list').innerHTML='<li class="msg">Your Vinyl playlist is empty. Add one song from each album you want here.</li>';
 }
-let openId=null,current=null,vol=null,volT=null;const sideCache={};
+let flipTo=null,openId=null,current=null,vol=null,volT=null;const sideCache={};
 function sidesHtml(a){
   const sd=sideCache[a.id];
   if(!sd)return '<div class="sides"><span>Loading…</span></div>';
@@ -208,7 +208,7 @@ async function loadSides(a){
 }
 
 /* playback */
-async function play(a,uris){
+async function play(a,uris,side){
   try{player?.activateElement?.()}catch(e){}
   openCover(a.img);
   try{
@@ -220,7 +220,7 @@ async function play(a,uris){
     try{await api('/me/player/shuffle?state=false&device_id='+encodeURIComponent(dev),{method:'PUT'})}catch(e){}
     await api('/me/player/play?device_id='+encodeURIComponent(dev),{method:'PUT',body:JSON.stringify({uris,position_ms:0})});
     if(back!=null){await sleep(400);await setVol(back)}
-    playingUri=a.uri;current={rec:a,uris:new Set(uris)};openId=null;render();$('#nowbtn').hidden=false;
+    playingUri=a.uri;current={rec:a,uris:new Set(uris),side:side||0,sides:sideCache[a.id]};openId=null;render();$('#nowbtn').hidden=false;
     if(dev!==deviceId)startPolling();
   }catch(e){toast(e.status===403?'Spotify only lets outside apps play music on Premium accounts.':e.message);closeCover()}
 }
@@ -237,7 +237,7 @@ function startSDK(){
   };
   const sc=document.createElement('script');sc.src='https://sdk.scdn.co/spotify-player.js';document.body.append(sc);
 }
-async function pollOnce(){try{const d=await api('/me/player');if(d?.item)showState({sdk:false,paused:!d.is_playing,track:d.item,vol:d.device?.volume_percent})}catch(e){}}
+async function pollOnce(){try{const d=await api('/me/player');if(d?.item)showState({sdk:false,paused:!d.is_playing,track:d.item,vol:d.device?.volume_percent,pos:d.progress_ms||0})}catch(e){}}
 function startPolling(){if(!polling){pollOnce();polling=setInterval(pollOnce,4000)}}
 function showState(s){
   st=s;const t=s.track;if(!t)return;
@@ -245,6 +245,11 @@ function showState(s){
   $('#pp').textContent=s.paused?'Play':'Pause';
   const rec=current&&t.uri&&current.uris.has(t.uri)?current.rec:null;
   $('#line').textContent=rec?(rec.artist+' — '+rec.name):$('#na').textContent;
+  const sd=current&&current.sides,side=sd&&sd[current.side];
+  flipTo=null;
+  if(rec&&s.paused&&sd&&sd.length>1&&side&&side[side.length-1]===t.uri&&(!s.pos||s.pos>=(t.duration_ms||0)-3000)){
+    flipTo=(current.side+1)%sd.length;$('#line').textContent='flip to side '+'AB'[flipTo];
+  }
   if(s.vol!=null&&!volT)vol=s.vol;$('#art').style.opacity=s.paused?.45:1;
   const img=(rec&&rec.img)||t.album?.images?.[0]?.url;if(img)setArt(img);
   if(!s.paused&&$('#cover').hidden&&!$('#app').hidden){$('#cover').hidden=false;wake()}
@@ -280,7 +285,7 @@ function closeCover(){$('#cover').hidden=true;if(document.fullscreenElement)docu
 function wake(){const c=$('#cover');c.classList.add('ui');clearTimeout(uiT);uiT=setTimeout(()=>c.classList.remove('ui'),2500)}
 $('#cover').addEventListener('pointermove',wake);
 $('#art').addEventListener('click',()=>{ctl('toggle');wake()});
-$('#line').addEventListener('click',closeCover);
+$('#line').addEventListener('click',()=>{if(flipTo!=null&&current){play(current.rec,current.sides[flipTo],flipTo)}else closeCover()});
 document.querySelectorAll('[data-c]').forEach(b=>b.addEventListener('click',()=>{ctl(b.dataset.c);wake()}));
 $('#nowbtn').addEventListener('click',()=>openCover());
 document.addEventListener('keydown',e=>{
@@ -294,7 +299,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('#app').hidden&&$('#cover').hidden)load().catch(()=>{})});
 $('#list').addEventListener('click',async e=>{
   const sb=e.target.closest('[data-side]');
-  if(sb){const a=albums.find(x=>x.id===openId);if(a)play(a,sideCache[a.id][+sb.dataset.side]);return}
+  if(sb){const a=albums.find(x=>x.id===openId);if(a)play(a,sideCache[a.id][+sb.dataset.side],+sb.dataset.side);return}
   const b=e.target.closest('[data-i]');if(!b)return;
   const a=albums[+b.dataset.i];
   if(openId===a.id){openId=null;render();return}
