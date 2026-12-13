@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v19</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v20</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -120,7 +120,7 @@ const b64=a=>btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_
 const REDIRECT=location.origin+location.pathname;
 const SCOPES='streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative';
 const SCOPEV='2';
-const CRATE='vinyl',ARTIST_CRATE='vinyl artists';
+const CRATE='vinyl',ARTIST_CRATE=/^vinyl\s*[-–—·:|]?\s*artists?$/;
 const TOKEN_URL='https://accounts.spotify.com/api/token';
 const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 
@@ -173,7 +173,7 @@ async function pages(url,each){
 /* The collection is whatever albums have a song in the playlist named "Vinyl". */
 async function load(){
   let crate=null,artistCrate=null;const lists=[],crates=[];
-  await pages('/me/playlists?limit=50',p=>{if(!p)return;if(norm(p.name)===CRATE){crates.push(p);const n=x=>x?.items?.total??x?.tracks?.total??0;if(!crate||n(p)>n(crate))crate=p}if(!artistCrate&&norm(p.name)===ARTIST_CRATE)artistCrate=p;const m=/^\s*vinyl\s*[-–—·:|]\s*(.+)$/i.exec(p.name||'');if(m)lists.push({id:'playlist:'+p.id,plId:p.id,uri:p.uri,name:m[1].trim(),artist:'playlist',date:'',img:(p.images?.[0]||{}).url||''})});
+  await pages('/me/playlists?limit=50',p=>{if(!p)return;if(norm(p.name)===CRATE){crates.push(p);const n=x=>x?.items?.total??x?.tracks?.total??0;if(!crate||n(p)>n(crate))crate=p}if(!artistCrate&&ARTIST_CRATE.test(norm(p.name))){artistCrate=p;return}const m=/^\s*vinyl\s*[-–—·:|]\s*(.+)$/i.exec(p.name||'');if(m)lists.push({id:'playlist:'+p.id,plId:p.id,uri:p.uri,name:m[1].trim(),artist:'playlist',date:'',img:(p.images?.[0]||{}).url||''})});
   if(!crate&&!lists.length&&!artistCrate){albums=[];$('#list').innerHTML='<li class="msg">Make a playlist called <b>Vinyl</b> in Spotify, and add one song from each album you want here.</li>';return}
   const next=[],seen=new Set(),hold=albums;albums=next;
   const each=e=>add((e?.item||e?.track)?.album,seen);
@@ -182,16 +182,19 @@ async function load(){
     catch(e){if(e.status===404||e.status===403){await pages(`/playlists/${crate.id}/tracks?limit=50`,each)}else{albums=hold;throw e}}
   }
   if(artistCrate){
-    const ids=[];const each2=e=>{const id=(e?.item||e?.track)?.artists?.[0]?.id;if(id&&!ids.includes(id))ids.push(id)};
+    const ids=[],names2=[];const each2=e=>{const ar=(e?.item||e?.track)?.artists?.[0];if(!ar)return;if(ar.id){if(!ids.includes(ar.id))ids.push(ar.id)}else if(ar.name&&!names2.includes(ar.name))names2.push(ar.name)};
     try{await pages(`/playlists/${artistCrate.id}/items?limit=50`,each2)}
     catch(e){if(e.status===404||e.status===403)await pages(`/playlists/${artistCrate.id}/tracks?limit=50`,each2);else throw e}
+    for(const n of names2){try{const d=await api('/search?'+new URLSearchParams({type:'artist',q:n,limit:5}));const a=(d?.artists?.items||[]).find(x=>norm(x.name)===norm(n));if(a&&!ids.includes(a.id))ids.push(a.id)}catch(e){}}
+    const before=albums.length;let lastErr=null;
     const names=new Set(albums.map(a=>norm(a.artist)+'|'+norm(a.name).replace(/\s*[(\[].*$/,'')));
     for(const id of ids){
       const disc=[];
-      try{await pages(`/artists/${id}/albums?include_groups=album&limit=50`,x=>{if(x)disc.push(x)})}catch(e){continue}
+      try{await pages(`/artists/${id}/albums?include_groups=album&limit=50`,x=>{if(x)disc.push(x)})}catch(e){lastErr=e;continue}
       disc.sort((a,b)=>(b.release_date||'').localeCompare(a.release_date||''));
       for(const x of disc){const k=norm((x.artists||[]).map(y=>y.name).join(', '))+'|'+norm(x.name).replace(/\s*[(\[].*$/,'');if(names.has(k))continue;names.add(k);add(x,seen)}
     }
+    if(albums.length===before)toast(ids.length?`Found ${ids.length} artists in Vinyl artists but couldn’t load their albums${lastErr?': '+lastErr.message:'.'}`:'Vinyl artists has no songs this page can read yet.');
   }
   albums.push(...lists);
   render();

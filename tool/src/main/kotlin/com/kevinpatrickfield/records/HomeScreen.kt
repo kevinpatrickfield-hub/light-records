@@ -74,7 +74,7 @@ private val SHELF = stringPreferencesKey("shelf")
 
 private const val CRATE = "vinyl"
 /** Any song in this playlist brings in every full album by its artist. */
-private const val ARTIST_CRATE = "vinyl artists"
+private val ARTIST_CRATE = Regex("^vinyl\\s*[-–—·:|]?\\s*artists?$")
 
 /** A playlist named like "Vinyl – Sunday morning" becomes a record of its own. */
 private val PLAYLIST_RECORD = Regex("^\\s*vinyl\\s*[-–—·:|]\\s*(.+)$", RegexOption.IGNORE_CASE)
@@ -344,6 +344,7 @@ class HomeViewModel(
             val crate = lists.filter { norm(it.name) == CRATE }.maxByOrNull { it.items?.total ?: it.tracks?.total ?: 0 }
             val crateCount = lists.count { norm(it.name) == CRATE }
             val asRecords = lists.mapNotNull { p ->
+                if (ARTIST_CRATE.matches(norm(p.name))) return@mapNotNull null
                 val m = PLAYLIST_RECORD.find(p.name) ?: return@mapNotNull null
                 Album(
                     id = "playlist:" + p.id,
@@ -354,7 +355,7 @@ class HomeViewModel(
                     playlistId = p.id,
                 )
             }
-            val artistCrate = lists.firstOrNull { norm(it.name) == ARTIST_CRATE }
+            val artistCrate = lists.firstOrNull { ARTIST_CRATE.matches(norm(it.name)) }
             if (crate == null && asRecords.isEmpty() && artistCrate == null) {
                 albums.value = emptyList()
                 status.value = "Make a playlist called Vinyl in Spotify and add one song from each album you want here."
@@ -363,9 +364,25 @@ class HomeViewModel(
             // Newest additions to the Vinyl playlist go at the front of the crate.
             val crateAlbums = crate?.let { spotify.playlistAlbums(it.id).reversed() } ?: emptyList()
             val artistAlbums = ArrayList<Album>()
+            var artistNote: String? = null
             artistCrate?.let { ac ->
-                for (artistId in spotify.playlistArtistIds(ac.id)) {
-                    runCatching { discography(artistId) }.getOrNull()?.let { artistAlbums.addAll(it) }
+                val artists = spotify.playlistArtists(ac.id)
+                var lastError: Exception? = null
+                for (a in artists) {
+                    try {
+                        // Use the artist's id; if Spotify left it off the song, look the artist up by name.
+                        val id = a.id.ifBlank {
+                            spotify.searchArtists(a.name).firstOrNull { norm(it.name) == norm(a.name) }?.id.orEmpty()
+                        }
+                        if (id.isNotBlank()) artistAlbums.addAll(discography(id))
+                    } catch (e: Exception) {
+                        lastError = e
+                    }
+                }
+                if (artistAlbums.isEmpty()) {
+                    artistNote = if (artists.isEmpty()) "Vinyl artists has no songs Vinyl can read yet."
+                    else "Found ${artists.size} artists in Vinyl artists but couldn't load their albums" +
+                        (lastError?.let { ": " + message(it) } ?: ".")
                 }
             }
             // Each record once: the same album (or its deluxe twin) from two places shows up one time.
@@ -377,6 +394,7 @@ class HomeViewModel(
             }
             albums.value = found
             status.value = when {
+                artistNote != null -> artistNote
                 found.isNotEmpty() -> null
                 crate != null && (crate.items?.total ?: crate.tracks?.total ?: 0) > 0 ->
                     "Spotify says Vinyl has ${crate.items?.total ?: crate.tracks?.total} songs but won't let Vinyl read them. " +
