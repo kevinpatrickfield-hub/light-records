@@ -1,0 +1,176 @@
+package com.kevinpatrickfield.records
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.header
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.content.TextContent
+import io.ktor.http.isSuccess
+import io.ktor.http.parameters
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.net.URLEncoder
+
+@Serializable
+data class KeyFile(
+    @SerialName("client_id") val clientId: String,
+    @SerialName("refresh_token") val refreshToken: String,
+)
+
+@Serializable
+internal data class TokenResponse(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("expires_in") val expiresIn: Int = 3600,
+    @SerialName("refresh_token") val refreshToken: String? = null,
+)
+
+@Serializable
+data class Artist(val name: String = "")
+
+@Serializable
+data class Album(
+    val id: String = "",
+    val uri: String = "",
+    val name: String = "",
+    @SerialName("album_type") val albumType: String = "",
+    @SerialName("total_tracks") val totalTracks: Int = 0,
+    @SerialName("release_date") val releaseDate: String = "",
+    val artists: List<Artist> = emptyList(),
+) {
+    val artistNames: String get() = artists.joinToString(", ") { it.name }
+    val year: String get() = releaseDate.take(4)
+}
+
+@Serializable
+internal data class AlbumPage(val items: List<Album?> = emptyList(), val next: String? = null)
+
+@Serializable
+internal data class SearchResponse(val albums: AlbumPage? = null)
+
+@Serializable
+data class Device(
+    val id: String? = null,
+    val name: String = "",
+    val type: String = "",
+    @SerialName("is_active") val isActive: Boolean = false,
+)
+
+@Serializable
+internal data class DevicesResponse(val devices: List<Device> = emptyList())
+
+@Serializable
+data class Track(
+    val name: String = "",
+    val artists: List<Artist> = emptyList(),
+    val album: Album? = null,
+)
+
+@Serializable
+data class PlayerState(
+    @SerialName("is_playing") val isPlaying: Boolean = false,
+    val item: Track? = null,
+)
+
+@Serializable
+internal data class ErrorBody(val error: ErrorDetail? = null)
+
+@Serializable
+internal data class ErrorDetail(val message: String? = null)
+
+class SpotifyException(val status: Int, message: String) : Exception(message)
+
+/**
+ * Talks to Spotify's Web API. The phone never signs in itself (LightOS has no browser):
+ * it uses a refresh token made on the laptop and delivered as a key file through the
+ * Tool Manager. Spotify may hand back a new refresh token on each refresh, so it is saved.
+ */
+class Spotify(
+    private val loadKey: suspend () -> KeyFile?,
+    private val saveRefreshToken: suspend (String) -> Unit,
+) {
+    val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
+    private val http = HttpClient(OkHttp) { expectSuccess = false }
+    private var access: String? = null
+    private var expiresAt = 0L
+
+    private suspend fun token(): String {
+        val cached = access
+        if (cached != null && System.currentTimeMillis() < expiresAt - 60_000) return cached
+        val key = loadKey() ?: throw SpotifyException(0, "No Spotify key yet.")
+        val res = http.submitForm(
+            url = "https://accounts.spotify.com/api/token",
+            formParameters = parameters {
+                append("grant_type", "refresh_token")
+                append("refresh_token", key.refreshToken)
+                append("client_id", key.clientId)
+            },
+        )
+        if (!res.status.isSuccess()) {
+            throw SpotifyException(res.status.value, "Spotify key expired. Send a new one from the laptop.")
+        }
+        val t = json.decodeFromString<TokenResponse>(res.bodyAsText())
+        access = t.accessToken
+        expiresAt = System.currentTimeMillis() + t.expiresIn * 1000L
+        t.refreshToken?.let { saveRefreshToken(it) }
+        return t.accessToken
+    }
+
+    fun forgetAccess() {
+        access = null
+        expiresAt = 0
+    }
+
+    private suspend fun call(method: HttpMethod, path: String, body: String? = null, retry: Boolean = true): String {
+        val tk = token()
+        val res = http.request("https://api.spotify.com/v1$path") {
+            this.method = method
+            header(HttpHeaders.Authorization, "Bearer $tk")
+            if (body != null) setBody(TextContent(body, ContentType.Application.Json))
+        }
+        if (res.status.value == 401 && retry) {
+            forgetAccess()
+            return call(method, path, body, false)
+        }
+        val text = res.bodyAsText()
+        if (!res.status.isSuccess()) {
+            val msg = runCatching { json.decodeFromString<ErrorBody>(text).error?.message }.getOrNull()
+            throw SpotifyException(res.status.value, msg ?: "Spotify error ${res.status.value}")
+        }
+        return text
+    }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    suspend fun searchAlbums(query: String, limit: Int, offset: Int): Pair<List<Album>, Boolean> {
+        val text = call(HttpMethod.Get, "/search?type=album&limit=$limit&offset=$offset&q=${enc(query)}")
+        val page = json.decodeFromString<SearchResponse>(text).albums
+        return (page?.items?.filterNotNull() ?: emptyList()) to (page?.next != null)
+    }
+
+    suspend fun devices(): List<Device> =
+        json.decodeFromString<DevicesResponse>(call(HttpMethod.Get, "/me/player/devices")).devices
+
+    suspend fun playAlbum(deviceId: String, albumUri: String) {
+        call(HttpMethod.Put, "/me/player/play?device_id=${enc(deviceId)}", """{"context_uri":"$albumUri"}""")
+    }
+
+    suspend fun state(): PlayerState? {
+        val text = call(HttpMethod.Get, "/me/player")
+        if (text.isBlank()) return null
+        return json.decodeFromString<PlayerState>(text)
+    }
+
+    suspend fun pause() { call(HttpMethod.Put, "/me/player/pause") }
+    suspend fun resume() { call(HttpMethod.Put, "/me/player/play") }
+    suspend fun next() { call(HttpMethod.Post, "/me/player/next") }
+    suspend fun previous() { call(HttpMethod.Post, "/me/player/previous") }
+
+    fun close() = http.close()
+}
