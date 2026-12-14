@@ -161,6 +161,9 @@ class Spotify(
     private var access: String? = null
     private var expiresAt = 0L
 
+    /** When Spotify says "too many requests", Vinyl stays quiet until this time instead of asking again. */
+    @Volatile private var quietUntil = 0L
+
     private suspend fun token(): String {
         val cached = access
         if (cached != null && System.currentTimeMillis() < expiresAt - 60_000) return cached
@@ -189,6 +192,8 @@ class Spotify(
     }
 
     private suspend fun call(method: HttpMethod, path: String, body: String? = null, retry: Boolean = true): String {
+        val wait = quietUntil - System.currentTimeMillis()
+        if (wait > 0) throw SpotifyException(429, "Spotify asked Vinyl to slow down. Try again in ${(wait / 60_000) + 1} min.")
         val tk = token()
         val res = http.request("https://api.spotify.com/v1$path") {
             this.method = method
@@ -198,6 +203,11 @@ class Spotify(
         if (res.status.value == 401 && retry) {
             forgetAccess()
             return call(method, path, body, false)
+        }
+        if (res.status.value == 429) {
+            val seconds = res.headers["Retry-After"]?.toLongOrNull() ?: 60L
+            quietUntil = System.currentTimeMillis() + seconds.coerceAtLeast(5) * 1000
+            throw SpotifyException(429, "Spotify asked Vinyl to slow down. Try again in ${(seconds / 60) + 1} min.")
         }
         val text = res.bodyAsText()
         if (!res.status.isSuccess()) {

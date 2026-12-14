@@ -123,6 +123,7 @@ class HomeViewModel(
     private var coverUrl: String? = null
     private var pollJob: Job? = null
     private var firstShow = true
+    private var lastLoad = 0L
     /** What is on the turntable: the record (album or playlist) and the songs of the side playing. */
     private var currentRecord: Album? = null
     private var currentUris: Set<String> = emptySet()
@@ -177,12 +178,13 @@ class HomeViewModel(
             refreshNow()
             if (firstShow && now.value?.isPlaying == true) bigCover.value = true
             firstShow = false
-            loadAlbums()
+            if (albums.value.isEmpty() || System.currentTimeMillis() - lastLoad > 10 * 60_000) loadAlbums()
         }
         pollJob?.cancel()
         pollJob = viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
-                delay(5000)
+                // Check what's playing often only while the record is on screen; otherwise rarely.
+                delay(if (bigCover.value) 5_000 else 30_000)
                 if (hasKey.value == true) refreshNow()
             }
         }
@@ -513,6 +515,7 @@ class HomeViewModel(
                 a.id.isNotEmpty() && seenIds.add(a.id) && (a.playlistId.isNotEmpty() || seenNames.add(nameKey))
             }
             albums.value = found
+            lastLoad = System.currentTimeMillis()
             status.value = when {
                 artistNote != null -> artistNote
                 found.isNotEmpty() -> null

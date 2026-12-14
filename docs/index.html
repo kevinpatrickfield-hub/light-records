@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v21</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v22</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -148,11 +148,13 @@ async function token(){
   if(!r.ok){LS.del('rs_tok');show('connect');return null}
   const d=await r.json();saveTok(d,t.refresh);return d.access_token;
 }
+let quietUntil=0;
 async function api(path,o={},retry=true){
+  if(Date.now()<quietUntil){const e=new Error('Spotify asked Vinyl to slow down. Try again in '+Math.ceil((quietUntil-Date.now())/60000)+' min.');e.status=429;throw e}
   const tk=await token();if(!tk)throw new Error('Please sign in again.');
   const r=await fetch('https://api.spotify.com/v1'+path,{...o,headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json'}});
   if(r.status===401&&retry){const t=J(LS.get('rs_tok'));if(t){t.exp=0;LS.set('rs_tok',JSON.stringify(t))}return api(path,o,false)}
-  if(r.status===429&&retry){await sleep((+r.headers.get('Retry-After')||2)*1000);return api(path,o,false)}
+  if(r.status===429){const w=+r.headers.get('Retry-After')||60;if(w<=3&&retry){await sleep(w*1000);return api(path,o,false)}quietUntil=Date.now()+w*1000;const e=new Error('Spotify asked Vinyl to slow down. Try again in '+Math.ceil(w/60)+' min.');e.status=429;throw e}
   const txt=await r.text(),d=txt?J(txt):null;
   if(!r.ok){const e=new Error(d?.error?.message||('Spotify error '+r.status));e.status=r.status;throw e}
   return d;
@@ -256,7 +258,11 @@ function startSDK(){
   const sc=document.createElement('script');sc.src='https://sdk.scdn.co/spotify-player.js';document.body.append(sc);
 }
 async function pollOnce(){try{const d=await api('/me/player');if(d?.item)showState({sdk:false,paused:!d.is_playing,track:d.item,vol:d.device?.volume_percent,pos:d.progress_ms||0})}catch(e){}}
-function startPolling(){if(!polling){pollOnce();polling=setInterval(pollOnce,4000)}}
+/* Ask "what's playing?" every 5 s while the cover is up, every 20 s on the list, every 60 s when the window is hidden. */
+function startPolling(){
+  if(polling)return;polling=true;
+  (async function loop(){for(;;){await pollOnce();await sleep(document.hidden?60000:($('#cover').hidden?20000:5000))}})();
+}
 function showState(s){
   st=s;const t=s.track;if(!t)return;
   $('#nt').textContent=t.name||'';$('#na').textContent=(t.artists||[]).map(x=>x.name).join(', ')+(t.album?.name?' — '+t.album.name:'');
@@ -315,7 +321,8 @@ document.addEventListener('keydown',e=>{
 });
 
 /* list + settings */
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('#app').hidden&&$('#cover').hidden)load().catch(()=>{})});
+let lastLoad=Date.now();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('#app').hidden&&$('#cover').hidden&&Date.now()-lastLoad>10*60000){lastLoad=Date.now();load().catch(()=>{})}});
 $('#list').addEventListener('click',async e=>{
   const sb=e.target.closest('[data-side]');
   if(sb){const a=albums.find(x=>x.id===openId);if(a)play(a,sideCache[a.id][+sb.dataset.side],+sb.dataset.side);return}
