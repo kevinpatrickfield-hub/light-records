@@ -66,6 +66,8 @@ import com.thelightphone.sdk.ui.LightThemeController
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.lightClickable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
@@ -77,6 +79,8 @@ private val CLIENT_ID = stringPreferencesKey("client_id")
 private val REFRESH = stringPreferencesKey("refresh_token")
 private val TARGET = stringPreferencesKey("target")
 private val SHELF = stringPreferencesKey("shelf")
+private val CLAUDE_KEY = stringPreferencesKey("claude_key")
+private const val VIBES_FILE = "cache/vibes.json"
 
 private const val CRATE = "vinyl"
 /** Any song in this playlist brings in every full album by its artist. */
@@ -110,6 +114,7 @@ class HomeViewModel(
     val selectedCover = MutableStateFlow<ImageBitmap?>(null)
     /** A paragraph about the record pulled out (from Wikipedia), when there is one. */
     val about = MutableStateFlow<String?>(null)
+    val aboutFromWiki = MutableStateFlow(false)
     private val wiki = Wiki()
     val bigCover = MutableStateFlow(false)
     private var coverUrl: String? = null
@@ -322,21 +327,84 @@ class HomeViewModel(
     }
 
     /** Picks up a key file dropped in through the Tool Manager, saves it, then deletes the file. */
+    /** Picks up key files dropped in through the Tool Manager (Spotify or Claude), saves them, deletes the files. */
     private suspend fun importKeyFile() {
         val files = runCatching { fileShare.list(KEY_DIR) }.getOrDefault(emptyList())
             .filter { it.isFile && !it.name.startsWith(".") }
         for (f in files) {
-            val text = fileShare.read("$KEY_DIR/${f.name}") { it.readText() } ?: continue
-            val key = runCatching { spotify.json.decodeFromString<KeyFile>(text.trim()) }.getOrNull()
-            if (key != null) {
-                dataStore.edit {
-                    it[CLIENT_ID] = key.clientId.trim()
-                    it[REFRESH] = key.refreshToken.trim()
+            val text = (fileShare.read("$KEY_DIR/${f.name}") { it.readText() } ?: continue).trim()
+            val claudeKey = Regex("sk-ant-[A-Za-z0-9_\\-]+").find(text)?.value
+            if (claudeKey != null) {
+                dataStore.edit { it[CLAUDE_KEY] = claudeKey }
+                claude?.close()
+                claude = null
+                runCatching { fileShare.delete("$KEY_DIR/${f.name}") }
+                continue
+            }
+            val key = runCatching { spotify.json.decodeFromString<KeyFile>(text) }.getOrNull() ?: continue
+            dataStore.edit {
+                it[CLIENT_ID] = key.clientId.trim()
+                it[REFRESH] = key.refreshToken.trim()
+            }
+            spotify.forgetAccess()
+            albums.value = emptyList()
+            runCatching { fileShare.delete("$KEY_DIR/${f.name}") }
+        }
+    }
+
+    // ---- The sound of each record: written once by Claude, kept on the phone. ----
+
+    private var claude: Claude? = null
+    private val vibes = HashMap<String, String>()
+    private var vibesLoaded = false
+    private var describing: Job? = null
+
+    private fun loadVibes() {
+        if (vibesLoaded) return
+        vibesLoaded = true
+        runCatching {
+            fileShare.read(VIBES_FILE) { it.readText() }?.let { text ->
+                vibes.putAll(spotify.json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), text))
+            }
+        }
+    }
+
+    private fun saveVibes() {
+        runCatching {
+            val text = spotify.json.encodeToString(MapSerializer(String.serializer(), String.serializer()), HashMap(vibes))
+            fileShare.write(VIBES_FILE) { it.write(text) }
+        }
+    }
+
+    /** Describes every record that doesn't have a description yet, one at a time, in the background. */
+    private fun describeNewRecords(list: List<Album>) {
+        if (describing?.isActive == true) return
+        describing = viewModelScope.launch(Dispatchers.IO) {
+            val key = dataStore.data.first()[CLAUDE_KEY] ?: return@launch
+            val c = claude ?: Claude(key).also { claude = it }
+            loadVibes()
+            for (a in list) {
+                if (a.playlistId.isNotEmpty() || vibes.containsKey(a.id)) continue
+                try {
+                    val songs = runCatching { spotify.albumTracks(a.id).map { it.name } }.getOrDefault(emptyList())
+                    val artist = a.artists.firstOrNull()?.name ?: a.artistNames
+                    val notes = wiki.about(a.name, artist)
+                    val text = c.describeSound(a.name, a.artistNames, a.year, songs, notes)
+                    if (text.isNotBlank()) {
+                        vibes[a.id] = text
+                        saveVibes()
+                        if (selected.value?.id == a.id) { about.value = text; aboutFromWiki.value = false }
+                    }
+                } catch (e: ClaudeException) {
+                    if (e.status == 401 || e.status == 403) {
+                        status.value = "The Claude key wasn't accepted. Check it in the Claude Console."
+                        return@launch
+                    }
+                    if (e.status == 402 || e.status == 400) return@launch // out of credit or similar: stop quietly
+                } catch (e: Exception) {
+                    // a network hiccup: skip this one, it'll be tried next time
                 }
-                spotify.forgetAccess()
-                albums.value = emptyList()
-                files.forEach { runCatching { fileShare.delete("$KEY_DIR/${it.name}") } }
-                return
+                delay(400)
             }
         }
     }
@@ -399,6 +467,7 @@ class HomeViewModel(
                 a.id.isNotEmpty() && seenIds.add(a.id) && (a.playlistId.isNotEmpty() || seenNames.add(nameKey))
             }
             albums.value = found
+            describeNewRecords(found)
             status.value = when {
                 artistNote != null -> artistNote
                 found.isNotEmpty() -> null
@@ -440,10 +509,16 @@ class HomeViewModel(
         status.value = null
         viewModelScope.launch(Dispatchers.IO) {
             launch { selectedCover.value = loadImage(album.images.maxByOrNull { it.width ?: 0 }?.url) }
-            about.value = null
-            if (album.playlistId.isEmpty()) launch {
+            loadVibes()
+            val vibe = vibes[album.id]
+            about.value = vibe
+            aboutFromWiki.value = false
+            if (vibe == null && album.playlistId.isEmpty()) launch {
                 val text = wiki.about(album.name, album.artists.firstOrNull()?.name ?: album.artistNames)
-                if (selected.value?.id == album.id) about.value = text
+                if (selected.value?.id == album.id && about.value == null) {
+                    about.value = text
+                    aboutFromWiki.value = text != null
+                }
             }
             try {
                 val tracks = if (album.playlistId.isNotEmpty()) spotify.playlistTrackUris(album.playlistId)
@@ -601,6 +676,7 @@ class HomeViewModel(
     override fun onCleared() {
         super.onCleared()
         wiki.close()
+        claude?.close()
         spotify.close()
     }
 }
@@ -629,6 +705,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val sides by viewModel.sides.collectAsState()
         val selectedCover by viewModel.selectedCover.collectAsState()
         val aboutText by viewModel.about.collectAsState()
+        val aboutFromWiki by viewModel.aboutFromWiki.collectAsState()
         val nowLine by viewModel.nowLine.collectAsState()
         val nowAlbum by viewModel.nowAlbum.collectAsState()
         val nowArtist by viewModel.nowArtist.collectAsState()
@@ -796,7 +873,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                         ) {
                             aboutText?.let { text ->
                                 LightText(text, LightTextVariant.Paragraph, lighten = true)
-                                LightText("from Wikipedia", LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 8.dp))
+                                if (aboutFromWiki) LightText("from Wikipedia", LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 8.dp))
                             }
                             status?.let { LightText(it, LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 8.dp)) }
                         }

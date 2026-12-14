@@ -26,9 +26,9 @@ object ToolEntryPoint : LightEntryPoint {
             roots = listOf(
                 ClientLeafNode(
                     FileBrowserSpec(
-                        label = "Spotify key",
+                        label = "Keys",
                         path = KEY_DIR,
-                        headerText = "Upload the records-key.txt file from the Vinyl page on your laptop.",
+                        headerText = "Upload records-key.txt from the Vinyl page, and a text file with your Claude API key (sk-ant-...).",
                     )
                 )
             )
