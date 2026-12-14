@@ -4,6 +4,12 @@ import android.graphics.BitmapFactory
 import android.view.KeyEvent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import com.thelightphone.sdk.ui.LightIcon
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -102,6 +108,9 @@ class HomeViewModel(
     val selected = MutableStateFlow<Album?>(null)
     val sides = MutableStateFlow<List<List<Song>>?>(null)
     val selectedCover = MutableStateFlow<ImageBitmap?>(null)
+    /** A paragraph about the record pulled out (from Wikipedia), when there is one. */
+    val about = MutableStateFlow<String?>(null)
+    private val wiki = Wiki()
     val bigCover = MutableStateFlow(false)
     private var coverUrl: String? = null
     private var pollJob: Job? = null
@@ -431,6 +440,11 @@ class HomeViewModel(
         status.value = null
         viewModelScope.launch(Dispatchers.IO) {
             launch { selectedCover.value = loadImage(album.images.maxByOrNull { it.width ?: 0 }?.url) }
+            about.value = null
+            if (album.playlistId.isEmpty()) launch {
+                val text = wiki.about(album.name, album.artists.firstOrNull()?.name ?: album.artistNames)
+                if (selected.value?.id == album.id) about.value = text
+            }
             try {
                 val tracks = if (album.playlistId.isNotEmpty()) spotify.playlistTrackUris(album.playlistId)
                 else spotify.albumTracks(album.id)
@@ -445,8 +459,12 @@ class HomeViewModel(
     }
 
     override fun onBackPressed(): Boolean {
-        if (flipped.value) { flipped.value = false; return true }
-        if (bigCover.value) { bigCover.value = false; return true }
+        // While a record plays you stay with it; pause first, then you can step away.
+        if (bigCover.value) {
+            if (now.value?.isPlaying == true) return true
+            toShelf()
+            return true
+        }
         if (selected.value != null) { selected.value = null; status.value = null; return true }
         if (listArtist.value != null) { listArtist.value = null; return true }
         return false
@@ -465,29 +483,34 @@ class HomeViewModel(
         val album = selected.value ?: return
         val allSides = sides.value ?: return
         val tracks = allSides.getOrNull(index) ?: return
-        val side = ('A' + index).toString()
+        // Straight to the cover: the record is on the turntable before the music starts.
+        currentRecord = album
+        currentUris = tracks.map { it.uri }.toSet()
+        currentSide.value = index
+        sideEnded.value = false
+        currentSides.value = allSides
+        derivedFor = album.id
+        flipped.value = false
+        selectedCover.value?.let { cover.value = it }
+        coverUrl = album.images.maxByOrNull { it.width ?: 0 }?.url
+        nowAlbum.value = album.name
+        nowArtist.value = album.artistNames
+        selected.value = null
+        status.value = null
+        bigCover.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            status.value = "Putting on side $side…"
             try {
                 val pick = pickDevice()
                 if (pick == null) {
+                    bigCover.value = false
                     status.value = if (target.value == "app") "Open Spotify on the laptop first."
-                    else "Open the Records page on the laptop first."
+                    else "Open the Vinyl page on the laptop first."
                     return@launch
                 }
                 // One side at a time, like vinyl: it stops at the end and asks to be flipped.
                 gentleSwitch(pick.id!!) { spotify.playTracks(pick.id!!, tracks.map { it.uri }) }
-                currentRecord = album
-                currentUris = tracks.map { it.uri }.toSet()
-                currentSide.value = index
-                sideEnded.value = false
-                currentSides.value = allSides
-                flipped.value = false
-                status.value = "${album.name}, side $side"
-                selected.value = null
-                delay(1200)
+                delay(800)
                 refreshNow()
-                bigCover.value = true
             } catch (e: Exception) {
                 status.value = message(e)
             }
@@ -577,6 +600,7 @@ class HomeViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        wiki.close()
         spotify.close()
     }
 }
@@ -604,6 +628,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val selected by viewModel.selected.collectAsState()
         val sides by viewModel.sides.collectAsState()
         val selectedCover by viewModel.selectedCover.collectAsState()
+        val aboutText by viewModel.about.collectAsState()
         val nowLine by viewModel.nowLine.collectAsState()
         val nowAlbum by viewModel.nowAlbum.collectAsState()
         val nowArtist by viewModel.nowArtist.collectAsState()
@@ -640,13 +665,30 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
 
                 // Playing: only the cover and one small line. Tap the cover to pause; back for the shelf.
                 val back = currentSides
-                if (bigCover && track != null && flipped) {
-                    LightTopBar(
-                        leftButton = LightBarButton.LightIcon(LightIcons.BACK, onClick = { viewModel.toShelf() }),
-                        center = LightTopBarCenter.TwoLineDetail(nowAlbum, nowArtist, onClick = { viewModel.tapCover() }),
-                    )
+                val playing = now?.isPlaying == true
+
+                // The back of the sleeve.
+                if (bigCover && flipped && (track != null || back != null)) {
+                    // Album and band across the top. The back arrow only appears once the record is paused.
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 8.dp, end = 24.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!playing) {
+                            LightIcon(
+                                icon = LightIcons.BACK,
+                                modifier = Modifier.lightClickable { viewModel.toShelf() }.padding(12.dp),
+                            )
+                        } else {
+                            Spacer(Modifier.size(16.dp))
+                        }
+                        Column(Modifier.weight(1f).lightClickable { viewModel.tapCover() }) {
+                            LightText(nowAlbum, LightTextVariant.Subheading, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            LightText(nowArtist, LightTextVariant.Copy, lighten = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     Box(Modifier.fillMaxSize()) {
-                        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 64.dp)) {
+                        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 96.dp)) {
                             if (back == null) item { LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(top = 12.dp)) }
                             back?.forEachIndexed { si, songs ->
                                 item {
@@ -657,16 +699,16 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                     )
                                 }
                                 items(songs, key = { "$si/${it.uri}" }) { song ->
-                                    val playing = song.uri == track.uri
+                                    val isNow = song.uri == track?.uri
                                     LightText(
                                         song.name,
                                         LightTextVariant.Copy,
-                                        lighten = !playing,
+                                        lighten = !isNow,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .alpha(if (playing) 1f else 0.45f)
+                                            .alpha(if (isNow) 1f else 0.45f)
                                             .lightClickable { viewModel.playSong(si, song) }
                                             .padding(vertical = 10.dp),
                                     )
@@ -677,25 +719,25 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                             Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 16.dp),
+                                .padding(horizontal = 24.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            LightText("−", LightTextVariant.Copy, modifier = Modifier.lightClickable { viewModel.nudgeVolume(-5) }.padding(end = 16.dp, top = 6.dp, bottom = 6.dp))
+                            LightText("−", LightTextVariant.Heading, modifier = Modifier.lightClickable { viewModel.nudgeVolume(-5) }.padding(end = 22.dp, top = 6.dp, bottom = 6.dp))
                             LightText(volume?.toString() ?: "–", LightTextVariant.Copy, lighten = true)
-                            LightText("+", LightTextVariant.Copy, modifier = Modifier.lightClickable { viewModel.nudgeVolume(5) }.padding(start = 16.dp, top = 6.dp, bottom = 6.dp))
-                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            LightText("+", LightTextVariant.Heading, modifier = Modifier.lightClickable { viewModel.nudgeVolume(5) }.padding(start = 22.dp, top = 6.dp, bottom = 6.dp))
+                            Spacer(Modifier.weight(1f))
                             LightText(
-                                if (now?.isPlaying == true) "pause" else "play",
-                                LightTextVariant.Copy,
+                                if (playing) "pause" else "play",
+                                LightTextVariant.Subheading,
                                 underline = true,
-                                modifier = Modifier.lightClickable { viewModel.control("toggle") }.padding(6.dp),
+                                modifier = Modifier.lightClickable { viewModel.control("toggle") }.padding(8.dp),
                             )
                         }
                     }
                     return@Column
                 }
 
-                if (bigCover && track != null) {
+                if (bigCover && (track != null || art != null)) {
                     Column(
                         Modifier.fillMaxSize().padding(horizontal = 24.dp),
                         verticalArrangement = Arrangement.Center,
@@ -728,38 +770,53 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                     return@Column
                 }
 
-                // A record pulled out: choose a side.
+                // A record pulled out: a few words about it, then choose a side.
                 val sel = selected
                 if (sel != null) {
                     LightTopBar(
                         leftButton = LightBarButton.LightIcon(LightIcons.BACK, onClick = { viewModel.closeRecord() }),
                     )
                     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-                        selectedCover?.let {
-                            CoverArt(it, Modifier.fillMaxWidth(0.62f).aspectRatio(1f))
+                        Row(verticalAlignment = Alignment.Top) {
+                            Box(Modifier.size(150.dp).background(Color(0xFF1A1A1A))) {
+                                selectedCover?.let { CoverArt(it, Modifier.fillMaxSize()) }
+                            }
+                            Column(Modifier.padding(start = 16.dp)) {
+                                LightText(sel.name, LightTextVariant.Subheading, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                LightText(sel.artistNames, LightTextVariant.Copy, lighten = true, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (sel.year.isNotBlank()) LightText(sel.year, LightTextVariant.Detail, lighten = true)
+                            }
                         }
-                        LightText(
-                            listOf(sel.artistNames, sel.name).filter { it.isNotBlank() }.joinToString(" — "),
-                            LightTextVariant.Detail,
-                            lighten = true,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                        status?.let { LightText(it, LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 8.dp)) }
-                        val sd = sides
-                        if (sd == null) {
-                            LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(top = 16.dp))
-                        } else {
-                            sd.forEachIndexed { i, _ ->
-                                LightText(
-                                    "side ${'A' + i}",
-                                    LightTextVariant.Copy,
-                                    underline = true,
-                                    modifier = Modifier
-                                        .padding(top = 16.dp)
-                                        .lightClickable { viewModel.playSide(i) },
-                                )
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(top = 16.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            aboutText?.let { text ->
+                                LightText(text, LightTextVariant.Paragraph, lighten = true)
+                                LightText("from Wikipedia", LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            status?.let { LightText(it, LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 8.dp)) }
+                        }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                            val sd = sides
+                            if (sd == null) {
+                                LightText("…", LightTextVariant.Copy, lighten = true)
+                            } else {
+                                sd.forEachIndexed { i, _ ->
+                                    LightText(
+                                        "side ${'A' + i}",
+                                        LightTextVariant.Subheading,
+                                        underline = true,
+                                        align = TextAlign.Center,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .lightClickable { viewModel.playSide(i) }
+                                            .padding(vertical = 12.dp),
+                                    )
+                                }
                             }
                         }
                     }
