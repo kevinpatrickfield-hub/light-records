@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v22</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v23</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -258,10 +258,10 @@ function startSDK(){
   const sc=document.createElement('script');sc.src='https://sdk.scdn.co/spotify-player.js';document.body.append(sc);
 }
 async function pollOnce(){try{const d=await api('/me/player');if(d?.item)showState({sdk:false,paused:!d.is_playing,track:d.item,vol:d.device?.volume_percent,pos:d.progress_ms||0})}catch(e){}}
-/* Ask "what's playing?" every 5 s while the cover is up, every 20 s on the list, every 60 s when the window is hidden. */
+/* Ask "what's playing?" every 10 s while the cover is up, every 30 s on the list, every 90 s when the window is hidden. */
 function startPolling(){
   if(polling)return;polling=true;
-  (async function loop(){for(;;){await pollOnce();await sleep(document.hidden?60000:($('#cover').hidden?20000:5000))}})();
+  (async function loop(){for(;;){await pollOnce();await sleep(document.hidden?90000:($('#cover').hidden?30000:10000))}})();
 }
 function showState(s){
   st=s;const t=s.track;if(!t)return;

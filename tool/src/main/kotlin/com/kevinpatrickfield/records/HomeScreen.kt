@@ -184,7 +184,7 @@ class HomeViewModel(
         pollJob = viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
                 // Check what's playing often only while the record is on screen; otherwise rarely.
-                delay(if (bigCover.value) 5_000 else 30_000)
+                delay(if (bigCover.value) 10_000 else 45_000)
                 if (hasKey.value == true) refreshNow()
             }
         }
