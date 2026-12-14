@@ -363,6 +363,8 @@ class HomeViewModel(
     /** Why descriptions aren't being written, when something went wrong. */
     val vibeNote = MutableStateFlow<String?>(null)
     val writingVibe = MutableStateFlow(false)
+    val hasClaudeKey = MutableStateFlow(false)
+    val vibeCount = MutableStateFlow(0)
 
     private fun loadVibes() {
         if (vibesLoaded) return
@@ -385,7 +387,14 @@ class HomeViewModel(
     private fun describeNewRecords(list: List<Album>) {
         if (describing?.isActive == true) return
         describing = viewModelScope.launch(Dispatchers.IO) {
-            val key = dataStore.data.first()[CLAUDE_KEY] ?: return@launch
+            loadVibes()
+            vibeCount.value = list.count { vibes.containsKey(it.id) }
+            val key = dataStore.data.first()[CLAUDE_KEY]
+            hasClaudeKey.value = key != null
+            if (key == null) {
+                vibeNote.value = "Descriptions: no Claude key on the phone yet. Upload it in the Tool Manager under Vinyl."
+                return@launch
+            }
             val c = claude ?: Claude(key).also { claude = it }
             loadVibes()
             for (a in list) {
@@ -408,6 +417,7 @@ class HomeViewModel(
                     if (text.isNotBlank()) {
                         vibes[a.id] = text
                         saveVibes()
+                        vibeCount.value = list.count { vibes.containsKey(it.id) }
                         vibeNote.value = null
                         if (selected.value?.id == a.id) { about.value = text; aboutFromWiki.value = false }
                     }
@@ -1005,6 +1015,19 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                             .lightClickable { viewModel.showArtist(name) }
                                             .padding(vertical = 12.dp),
                                     )
+                                }
+                                item {
+                                    val count by viewModel.vibeCount.collectAsState()
+                                    val haveKey by viewModel.hasClaudeKey.collectAsState()
+                                    val note by viewModel.vibeNote.collectAsState()
+                                    LightText(
+                                        "descriptions: $count of ${albums.count { it.playlistId.isEmpty() }}" +
+                                            (if (!haveKey) " · no Claude key" else ""),
+                                        LightTextVariant.Detail,
+                                        lighten = true,
+                                        modifier = Modifier.padding(top = 24.dp),
+                                    )
+                                    note?.let { LightText(it, LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 4.dp)) }
                                 }
                                 item {
                                     LightText(
