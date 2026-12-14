@@ -69,8 +69,8 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v23</small></span><button id="nowbtn" hidden>now playing</button></div>
-  <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v24</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="foot"><button id="phone">Phone key</button><button id="copylist">copy album list</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
 
@@ -336,6 +336,10 @@ $('#list').addEventListener('click',async e=>{
 function viaLabel(){$('#via').textContent=via==='app'?'Playing in: Spotify app (lossless)':'Playing in: this page'}
 $('#via').addEventListener('click',()=>{via=via==='app'?'page':'app';LS.set('rs_via',via);viaLabel()});
 $('#phone').addEventListener('click',()=>login('phone'));
+$('#copylist').addEventListener('click',()=>{
+  const list=albums.filter(a=>!a.plId).map(a=>a.artist+' — '+a.name).join('\n');
+  navigator.clipboard?.writeText(list).then(()=>toast('Copied '+albums.filter(a=>!a.plId).length+' albums. Paste them into your chat with Claude.'),()=>toast('Couldn’t copy. Try again.'));
+});
 function phoneKey(rt){
   const txt=JSON.stringify({client_id:cid,refresh_token:rt});
   const a=$('#keydl');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));

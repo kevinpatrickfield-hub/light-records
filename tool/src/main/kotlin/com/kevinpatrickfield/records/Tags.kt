@@ -13,8 +13,8 @@ import kotlinx.serialization.json.Json
 /** Hand-written labels for a record: kept in tags.json in the light-records repo. */
 @Serializable
 data class Tag(
-    val vocals: String = "",       // "instrumental" or "vocals"
-    val energy: String = "",       // "low", "medium" or "high"
+    val vocals: String = "",       // "instrumental" or "vocal"
+    val energy: String = "",       // "calm", "steady" or "lively"
     val sound: String = "",        // "acoustic", "electronic" or "mixed"
     val instruments: String = "",
     val genre: String = "",

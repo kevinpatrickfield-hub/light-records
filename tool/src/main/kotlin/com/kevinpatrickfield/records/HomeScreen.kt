@@ -167,6 +167,8 @@ class HomeViewModel(
         super.onScreenShow(screen)
         viewModelScope.launch(Dispatchers.IO) {
             dataStore.edit { it.remove(CLAUDE_KEY) }
+            runCatching { fileShare.delete("cache/vibes.json") }
+            runCatching { fileShare.delete(VIBES_FILE) }
             launch { tags.value = Tags.load() }
             importKeyFile()
             val p = dataStore.data.first()
@@ -557,17 +559,9 @@ class HomeViewModel(
         status.value = null
         viewModelScope.launch(Dispatchers.IO) {
             launch { selectedCover.value = loadImage(album.images.maxByOrNull { it.width ?: 0 }?.url) }
-            loadVibes()
-            val vibe = vibes[album.id]
-            about.value = vibe
+            // No paragraphs: just the tags line. (Wikipedia and the old AI text were removed.)
+            about.value = null
             aboutFromWiki.value = false
-            if (vibe == null && album.playlistId.isEmpty()) launch {
-                val text = wiki.about(album.name, album.artists.firstOrNull()?.name ?: album.artistNames)
-                if (selected.value?.id == album.id && about.value == null) {
-                    about.value = text
-                    aboutFromWiki.value = text != null
-                }
-            }
             try {
                 val tracks = if (album.playlistId.isNotEmpty()) spotify.playlistTrackUris(album.playlistId)
                 else spotify.albumTracks(album.id)
@@ -914,7 +908,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 LightText(sel.artistNames, LightTextVariant.Copy, lighten = true, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (sel.year.isNotBlank()) LightText(sel.year, LightTextVariant.Detail, lighten = true)
                                 tags[Tags.key(sel.artists.firstOrNull()?.name ?: sel.artistNames, sel.name)]?.let { t ->
-                                    val line1 = listOf(t.vocals, t.energy.takeIf { it.isNotBlank() }?.let { "$it energy" } ?: "", t.sound)
+                                    val line1 = listOf(t.vocals, t.energy, t.sound)
                                         .filter { it.isNotBlank() }.joinToString(" · ")
                                     val line2 = listOf(t.instruments, t.genre).filter { it.isNotBlank() }.joinToString(" · ")
                                     if (line1.isNotBlank()) LightText(line1, LightTextVariant.Detail, modifier = Modifier.padding(top = 6.dp))
