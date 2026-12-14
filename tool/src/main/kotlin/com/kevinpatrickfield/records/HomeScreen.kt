@@ -115,6 +115,8 @@ class HomeViewModel(
     val selectedCover = MutableStateFlow<ImageBitmap?>(null)
     /** A paragraph about the record pulled out (from Wikipedia), when there is one. */
     val about = MutableStateFlow<String?>(null)
+    /** Hand-written tags (vocals, energy, sound, instruments, genre), by Tags.key. */
+    val tags = MutableStateFlow<Map<String, Tag>>(emptyMap())
     val aboutFromWiki = MutableStateFlow(false)
     private val wiki = Wiki()
     val bigCover = MutableStateFlow(false)
@@ -164,6 +166,7 @@ class HomeViewModel(
         super.onScreenShow(screen)
         viewModelScope.launch(Dispatchers.IO) {
             dataStore.edit { it.remove(CLAUDE_KEY) }
+            launch { tags.value = Tags.load() }
             importKeyFile()
             val p = dataStore.data.first()
             target.value = p[TARGET] ?: "app"
@@ -748,6 +751,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val selectedCover by viewModel.selectedCover.collectAsState()
         val aboutText by viewModel.about.collectAsState()
         val aboutFromWiki by viewModel.aboutFromWiki.collectAsState()
+        val tags by viewModel.tags.collectAsState()
         val vibeNote by viewModel.vibeNote.collectAsState()
         val writingVibe by viewModel.writingVibe.collectAsState()
         val nowLine by viewModel.nowLine.collectAsState()
@@ -906,6 +910,13 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 LightText(sel.name, LightTextVariant.Subheading, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 LightText(sel.artistNames, LightTextVariant.Copy, lighten = true, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (sel.year.isNotBlank()) LightText(sel.year, LightTextVariant.Detail, lighten = true)
+                                tags[Tags.key(sel.artists.firstOrNull()?.name ?: sel.artistNames, sel.name)]?.let { t ->
+                                    val line1 = listOf(t.vocals, t.energy.takeIf { it.isNotBlank() }?.let { "$it energy" } ?: "", t.sound)
+                                        .filter { it.isNotBlank() }.joinToString(" · ")
+                                    val line2 = listOf(t.instruments, t.genre).filter { it.isNotBlank() }.joinToString(" · ")
+                                    if (line1.isNotBlank()) LightText(line1, LightTextVariant.Detail, modifier = Modifier.padding(top = 6.dp))
+                                    if (line2.isNotBlank()) LightText(line2, LightTextVariant.Detail, lighten = true, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
                                 sides?.takeIf { it.size > 1 }?.let { sd ->
                                     LightText(
                                         sd.mapIndexed { i, songs -> "${'A' + i} " + minutes(songs.sumOf { it.durationMs }) }.joinToString(" · "),

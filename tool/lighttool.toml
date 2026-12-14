@@ -1,8 +1,8 @@
 [tool]
 id = "com.kevinpatrickfield.records"
 label = "Vinyl"
-versionCode = 32
-versionName = "0.32.0"
+versionCode = 33
+versionName = "0.33.0"
 permissions = ["android.permission.INTERNET"]
 capabilities = ["tool-manager-provider"]
 # for the LightOS emulator, use the line below and build with -DlightSdk.allowAltServerPackage=true
