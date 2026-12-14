@@ -358,6 +358,10 @@ class HomeViewModel(
     private val vibes = HashMap<String, String>()
     private var vibesLoaded = false
     private var describing: Job? = null
+    private var reviewsOff = false
+    /** Why descriptions aren't being written, when something went wrong. */
+    val vibeNote = MutableStateFlow<String?>(null)
+    val writingVibe = MutableStateFlow(false)
 
     private fun loadVibes() {
         if (vibesLoaded) return
@@ -386,24 +390,39 @@ class HomeViewModel(
             for (a in list) {
                 if (a.playlistId.isNotEmpty() || vibes.containsKey(a.id)) continue
                 try {
+                    writingVibe.value = true
                     val songs = runCatching { spotify.albumTracks(a.id).map { it.name } }.getOrDefault(emptyList())
                     val artist = a.artists.firstOrNull()?.name ?: a.artistNames
                     val notes = wiki.about(a.name, artist)
                     val genres = a.artists.firstOrNull()?.id?.takeIf { it.isNotBlank() }?.let { spotify.artistGenres(it) }.orEmpty()
-                    val text = c.describeSound(a.name, a.artistNames, a.year, songs, genres, notes)
+                    val text = try {
+                        c.describeSound(a.name, a.artistNames, a.year, songs, genres, notes, readReviews = !reviewsOff)
+                    } catch (e: ClaudeException) {
+                        // If reading reviews is what Claude refused, carry on without it.
+                        if (e.status == 400 && !reviewsOff) {
+                            reviewsOff = true
+                            c.describeSound(a.name, a.artistNames, a.year, songs, genres, notes, readReviews = false)
+                        } else throw e
+                    }
                     if (text.isNotBlank()) {
                         vibes[a.id] = text
                         saveVibes()
+                        vibeNote.value = null
                         if (selected.value?.id == a.id) { about.value = text; aboutFromWiki.value = false }
                     }
                 } catch (e: ClaudeException) {
-                    if (e.status == 401 || e.status == 403) {
-                        status.value = "The Claude key wasn't accepted. Check it in the Claude Console."
+                    vibeNote.value = when (e.status) {
+                        401, 403 -> "Descriptions: the Claude key wasn't accepted."
+                        else -> "Descriptions: " + (e.message ?: "Claude said no.")
+                    }
+                    if (e.status == 401 || e.status == 403 || e.status == 400 || e.status == 402) {
+                        writingVibe.value = false
                         return@launch
                     }
-                    if (e.status == 402 || e.status == 400) return@launch // out of credit or similar: stop quietly
                 } catch (e: Exception) {
-                    // a network hiccup: skip this one, it'll be tried next time
+                    vibeNote.value = "Descriptions: couldn't reach Claude. Will try again next time."
+                } finally {
+                    writingVibe.value = false
                 }
                 delay(400)
             }
@@ -707,6 +726,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val selectedCover by viewModel.selectedCover.collectAsState()
         val aboutText by viewModel.about.collectAsState()
         val aboutFromWiki by viewModel.aboutFromWiki.collectAsState()
+        val vibeNote by viewModel.vibeNote.collectAsState()
+        val writingVibe by viewModel.writingVibe.collectAsState()
         val nowLine by viewModel.nowLine.collectAsState()
         val nowAlbum by viewModel.nowAlbum.collectAsState()
         val nowArtist by viewModel.nowArtist.collectAsState()
@@ -863,6 +884,13 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 LightText(sel.name, LightTextVariant.Subheading, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 LightText(sel.artistNames, LightTextVariant.Copy, lighten = true, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (sel.year.isNotBlank()) LightText(sel.year, LightTextVariant.Detail, lighten = true)
+                                sides?.takeIf { it.size > 1 }?.let { sd ->
+                                    LightText(
+                                        sd.mapIndexed { i, songs -> "${'A' + i} " + minutes(songs.sumOf { it.durationMs }) }.joinToString(" · "),
+                                        LightTextVariant.Detail,
+                                        lighten = true,
+                                    )
+                                }
                             }
                         }
                         Column(
@@ -875,6 +903,12 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                             aboutText?.let { text ->
                                 LightText(text, LightTextVariant.Paragraph, lighten = true)
                                 if (aboutFromWiki) LightText("from Wikipedia", LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            if (aboutText == null || aboutFromWiki) {
+                                when {
+                                    vibeNote != null -> LightText(vibeNote!!, LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 8.dp))
+                                    writingVibe -> LightText("writing a description…", LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 8.dp))
+                                }
                             }
                             status?.let { LightText(it, LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 8.dp)) }
                         }
@@ -1005,6 +1039,9 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         }
     }
 }
+
+/** A side's running time, like "21 min". */
+private fun minutes(ms: Long): String = "${(ms + 30_000) / 60_000} min"
 
 /** Who a record is filed under in the list: its main artist, or "Playlists". */
 private fun shelfArtist(a: Album): String =

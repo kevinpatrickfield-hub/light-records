@@ -69,10 +69,14 @@ internal data class ArtistPage(val items: List<ArtistItem?> = emptyList())
 internal data class ArtistSearchResponse(val artists: ArtistPage? = null)
 
 @Serializable
-internal data class TrackRef(val uri: String = "", val name: String = "")
+internal data class TrackRef(
+    val uri: String = "",
+    val name: String = "",
+    @SerialName("duration_ms") val durationMs: Long = 0,
+)
 
-/** One song on a side: its Spotify URI and title. */
-data class Song(val uri: String, val name: String)
+/** One song on a side: its Spotify URI, title and length. */
+data class Song(val uri: String, val name: String, val durationMs: Long = 0)
 
 @Serializable
 internal data class TrackPage(val items: List<TrackRef?> = emptyList(), val next: String? = null)
@@ -255,7 +259,7 @@ class Spotify(
             val page = json.decodeFromString<PlaylistEntryPage>(text)
             page.items.filterNotNull().mapNotNull { it.item ?: it.track }
                 .filter { it.uri.startsWith("spotify:track:") }
-                .forEach { out.add(Song(it.uri, it.name)) }
+                .forEach { out.add(Song(it.uri, it.name, it.durationMs)) }
             page.next
         }
         try {
@@ -339,7 +343,7 @@ class Spotify(
             } catch (e: SpotifyException) {
                 if (e.status == 400 && limit > 10) { limit = 10; continue } else throw e
             }
-            val songs = page.items.filterNotNull().filter { it.uri.isNotEmpty() }.map { Song(it.uri, it.name) }
+            val songs = page.items.filterNotNull().filter { it.uri.isNotEmpty() }.map { Song(it.uri, it.name, it.durationMs) }
             out.addAll(songs)
             if (page.next == null || songs.isEmpty()) break
         }
