@@ -283,8 +283,9 @@ class Spotify(
         return out.values.toList()
     }
 
-    suspend fun setVolume(percent: Int) {
-        call(HttpMethod.Put, "/me/player/volume?volume_percent=${percent.coerceIn(0, 100)}")
+    suspend fun setVolume(percent: Int, deviceId: String? = null) {
+        val dev = deviceId?.let { "&device_id=${enc(it)}" } ?: ""
+        call(HttpMethod.Put, "/me/player/volume?volume_percent=${percent.coerceIn(0, 100)}$dev")
     }
 
     /** The albums of every song in a playlist, in playlist order, each once. */

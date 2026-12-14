@@ -259,17 +259,14 @@ class HomeViewModel(
         }
     }
 
-    /** Fades out whatever is playing, starts the new music, then brings the volume back. */
-    private suspend fun gentleSwitch(start: suspend () -> Unit) {
-        if (now.value?.isPlaying == true) {
-            val level = fadeOut()
-            start()
-            delay(400)
-            runCatching { spotify.setVolume(level) }
-            fading = false
-        } else {
-            start()
-        }
+    /** Fades out whatever is playing, starts the new music silent, then fades it in. */
+    private suspend fun gentleSwitch(deviceId: String, start: suspend () -> Unit) {
+        val level = if (now.value?.isPlaying == true) fadeOut()
+        else (volume.value ?: now.value?.device?.volume ?: 60).also { fading = true }
+        runCatching { spotify.setVolume(0, deviceId) }
+        start()
+        delay(300)
+        fadeIn(level)
     }
 
     /** Tap the cover: flip to the back of the sleeve when we know the record's sides, otherwise pause. */
@@ -282,7 +279,7 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val pick = pickDevice() ?: run { status.value = "Open Spotify on the laptop first."; return@launch }
-                gentleSwitch { spotify.playTracks(pick.id!!, side.map { it.uri }, song.uri) }
+                gentleSwitch(pick.id!!) { spotify.playTracks(pick.id!!, side.map { it.uri }, song.uri) }
                 currentUris = side.map { it.uri }.toSet()
                 currentSide.value = sideIndex
                 sideEnded.value = false
@@ -479,7 +476,7 @@ class HomeViewModel(
                     return@launch
                 }
                 // One side at a time, like vinyl: it stops at the end and asks to be flipped.
-                gentleSwitch { spotify.playTracks(pick.id!!, tracks.map { it.uri }) }
+                gentleSwitch(pick.id!!) { spotify.playTracks(pick.id!!, tracks.map { it.uri }) }
                 currentRecord = album
                 currentUris = tracks.map { it.uri }.toSet()
                 currentSide.value = index

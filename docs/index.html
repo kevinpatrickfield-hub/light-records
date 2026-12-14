@@ -69,7 +69,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v20</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v21</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -234,10 +234,10 @@ async function play(a,uris,side){
     if(!dev){const d=await api('/me/player/devices');const l=(d?.devices||[]).filter(x=>x.id!==deviceId);
       const p=(via==='app'&&l.find(x=>x.type==='Computer'))||l.find(x=>x.is_active)||l[0];
       if(!p){const seen=(d?.devices||[]).map(x=>x.name).join(', ')||'none';throw new Error((via==='app'?'Spotify can’t see your Spotify app yet. In the app, play any song for a second, then try again.':'No Spotify player found. Open Spotify on this laptop, then try again.')+' (Players Spotify sees: '+seen+')')}dev=p.id}
-    let back=null;if(st&&!st.paused&&vol!=null)back=await fade(vol,0);
+    const lv=vol??50;if(st&&!st.paused)await fade(lv,0);else await setVol(0,dev);
     try{await api('/me/player/shuffle?state=false&device_id='+encodeURIComponent(dev),{method:'PUT'})}catch(e){}
     await api('/me/player/play?device_id='+encodeURIComponent(dev),{method:'PUT',body:JSON.stringify({uris,position_ms:0})});
-    if(back!=null){await sleep(400);await setVol(back)}
+    await sleep(300);await fade(0,lv);
     playingUri=a.uri;current={rec:a,uris:new Set(uris),side:side||0,sides:sideCache[a.id]};openId=null;render();$('#nowbtn').hidden=false;
     if(dev!==deviceId)startPolling();
   }catch(e){toast(e.status===403?'Spotify only lets outside apps play music on Premium accounts.':e.message);closeCover()}
@@ -276,7 +276,7 @@ function nudgeVol(d){
   vol=Math.max(0,Math.min(100,(vol??50)+d));toast('Volume '+vol);
   clearTimeout(volT);volT=setTimeout(async()=>{try{await api('/me/player/volume?volume_percent='+vol,{method:'PUT'})}catch(e){toast(e.message)}volT=null},250);
 }
-const setVol=v=>api('/me/player/volume?volume_percent='+Math.round(v),{method:'PUT'}).catch(()=>{});
+const setVol=(v,dev)=>api('/me/player/volume?volume_percent='+Math.round(v)+(dev?'&device_id='+encodeURIComponent(dev):''),{method:'PUT'}).catch(()=>{});
 /* Never cut the music: ramp the Spotify volume over about two seconds. Returns the level to come back to. */
 async function fade(from,to){const lv=Math.max(from,to);for(let i=1;i<=8;i++){await setVol(from+(to-from)*i/8);await sleep(220)}return lv}
 async function ctl(k){
