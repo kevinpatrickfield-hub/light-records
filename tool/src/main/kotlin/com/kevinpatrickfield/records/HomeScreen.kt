@@ -405,13 +405,26 @@ class HomeViewModel(
                     val artist = a.artists.firstOrNull()?.name ?: a.artistNames
                     val notes = wiki.about(a.name, artist)
                     val genres = a.artists.firstOrNull()?.id?.takeIf { it.isNotBlank() }?.let { spotify.artistGenres(it) }.orEmpty()
+                    // Keep within Claude's per-minute limits: if it says "too many", wait as long as it asks and try again.
+                    suspend fun ask(reviews: Boolean): String {
+                        var tries = 0
+                        while (true) {
+                            try {
+                                return c.describeSound(a.name, a.artistNames, a.year, songs, genres, notes, readReviews = reviews)
+                            } catch (e: ClaudeException) {
+                                if (e.status != 429 || ++tries > 6) throw e
+                                vibeNote.value = "Descriptions: pausing for Claude's rate limit…"
+                                delay(((e.retryAfterSeconds ?: 60L).coerceIn(10L, 300L)) * 1000)
+                            }
+                        }
+                    }
                     val text = try {
-                        c.describeSound(a.name, a.artistNames, a.year, songs, genres, notes, readReviews = !reviewsOff)
+                        ask(!reviewsOff)
                     } catch (e: ClaudeException) {
                         // If reading reviews is what Claude refused, carry on without it.
                         if (e.status == 400 && !reviewsOff) {
                             reviewsOff = true
-                            c.describeSound(a.name, a.artistNames, a.year, songs, genres, notes, readReviews = false)
+                            ask(false)
                         } else throw e
                     }
                     if (text.isNotBlank()) {
@@ -435,7 +448,7 @@ class HomeViewModel(
                 } finally {
                     writingVibe.value = false
                 }
-                delay(400)
+                delay(15_000)
             }
         }
     }

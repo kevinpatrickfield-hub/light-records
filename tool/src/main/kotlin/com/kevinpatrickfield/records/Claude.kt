@@ -28,7 +28,7 @@ private data class ClaudeError(val error: ClaudeErrorDetail? = null)
 @Serializable
 private data class ClaudeReply(val content: List<ClaudeBlock> = emptyList())
 
-class ClaudeException(val status: Int, message: String) : Exception(message)
+class ClaudeException(val status: Int, message: String, val retryAfterSeconds: Long? = null) : Exception(message)
 
 /**
  * Writes a few sentences on how an album sounds, using the Claude API with the person's own key.
@@ -48,7 +48,7 @@ class Claude(private val apiKey: String) {
             if (!notes.isNullOrBlank()) appendLine("Background notes (for your reference only, do not repeat): $notes")
             appendLine()
             if (readReviews) append(
-                "First, search for one or two reviews of this album (Pitchfork, AllMusic, Bandcamp, The Quietus " +
+                "First, search for a review of this album (Pitchfork, AllMusic, Bandcamp, The Quietus " +
                     "and the like) to learn how it actually sounds. Use them only as reference: write entirely in " +
                     "your own words and never quote or closely paraphrase a review. Then, "
             )
@@ -71,7 +71,7 @@ class Claude(private val apiKey: String) {
                 add(buildJsonObject {
                     put("type", "web_search_20250305")
                     put("name", "web_search")
-                    put("max_uses", 2)
+                    put("max_uses", 1)
                 })
             })
             put("messages", buildJsonArray {
@@ -89,7 +89,8 @@ class Claude(private val apiKey: String) {
         val text = res.bodyAsText()
         if (!res.status.isSuccess()) {
             val why = runCatching { json.decodeFromString<ClaudeError>(text).error?.message }.getOrNull()
-            throw ClaudeException(res.status.value, why?.takeIf { it.isNotBlank() } ?: "Claude error ${res.status.value}")
+            val wait = res.headers["retry-after"]?.toLongOrNull()
+            throw ClaudeException(res.status.value, why?.takeIf { it.isNotBlank() } ?: "Claude error ${res.status.value}", wait)
         }
         // Only the text written after the last search is the description.
         val blocks = json.decodeFromString<ClaudeReply>(text).content
