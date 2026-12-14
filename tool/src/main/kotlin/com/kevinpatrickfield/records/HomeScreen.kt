@@ -359,7 +359,7 @@ class HomeViewModel(
     private val vibes = HashMap<String, String>()
     private var vibesLoaded = false
     private var describing: Job? = null
-    private var reviewsOff = false
+    private var failuresInARow = 0
     /** Why descriptions aren't being written, when something went wrong. */
     val vibeNote = MutableStateFlow<String?>(null)
     val writingVibe = MutableStateFlow(false)
@@ -418,37 +418,35 @@ class HomeViewModel(
                             }
                         }
                     }
-                    val text = try {
-                        ask(!reviewsOff)
-                    } catch (e: ClaudeException) {
-                        // If reading reviews is what Claude refused, carry on without it.
-                        if (e.status == 400 && !reviewsOff) {
-                            reviewsOff = true
-                            ask(false)
-                        } else throw e
-                    }
-                    if (text.isNotBlank()) {
-                        vibes[a.id] = text
-                        saveVibes()
-                        vibeCount.value = list.count { vibes.containsKey(it.id) }
-                        vibeNote.value = null
-                        if (selected.value?.id == a.id) { about.value = text; aboutFromWiki.value = false }
-                    }
+                    // Review searching made descriptions expensive and unreliable, so it stays off.
+                    val text = ask(false)
+                    if (text.isBlank()) throw ClaudeException(0, "Claude sent back an empty description.")
+                    failuresInARow = 0
+                    vibes[a.id] = text
+                    saveVibes()
+                    vibeCount.value = list.count { vibes.containsKey(it.id) }
+                    vibeNote.value = null
+                    if (selected.value?.id == a.id) { about.value = text; aboutFromWiki.value = false }
                 } catch (e: ClaudeException) {
+                    failuresInARow++
                     vibeNote.value = when (e.status) {
                         401, 403 -> "Descriptions: the Claude key wasn't accepted."
                         else -> "Descriptions: " + (e.message ?: "Claude said no.")
                     }
-                    if (e.status == 401 || e.status == 403 || e.status == 400 || e.status == 402) {
+                    val fatal = e.status == 401 || e.status == 403 || e.status == 400 || e.status == 402
+                    if (fatal || failuresInARow >= 3) {
+                        if (!fatal) vibeNote.value = vibeNote.value + " Stopped for now; will try again next time Vinyl opens."
                         writingVibe.value = false
                         return@launch
                     }
                 } catch (e: Exception) {
-                    vibeNote.value = "Descriptions: couldn't reach Claude. Will try again next time."
+                    failuresInARow++
+                    vibeNote.value = "Descriptions: couldn't reach Claude. Will try again next time Vinyl opens."
+                    if (failuresInARow >= 3) { writingVibe.value = false; return@launch }
                 } finally {
                     writingVibe.value = false
                 }
-                delay(15_000)
+                delay(4_000)
             }
         }
     }
