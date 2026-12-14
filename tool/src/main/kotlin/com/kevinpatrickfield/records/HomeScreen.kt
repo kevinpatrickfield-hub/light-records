@@ -163,6 +163,7 @@ class HomeViewModel(
     override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
         super.onScreenShow(screen)
         viewModelScope.launch(Dispatchers.IO) {
+            dataStore.edit { it.remove(CLAUDE_KEY) }
             importKeyFile()
             val p = dataStore.data.first()
             target.value = p[TARGET] ?: "app"
@@ -336,7 +337,7 @@ class HomeViewModel(
             val text = (fileShare.read("$KEY_DIR/${f.name}") { it.readText() } ?: continue).trim()
             val claudeKey = Regex("sk-ant-[A-Za-z0-9_\\-]+").find(text)?.value
             if (claudeKey != null) {
-                dataStore.edit { it[CLAUDE_KEY] = claudeKey }
+                // Sound descriptions were removed: a Claude key is discarded, never stored or used.
                 claude?.close()
                 claude = null
                 runCatching { fileShare.delete("$KEY_DIR/${f.name}") }
@@ -509,7 +510,6 @@ class HomeViewModel(
                 a.id.isNotEmpty() && seenIds.add(a.id) && (a.playlistId.isNotEmpty() || seenNames.add(nameKey))
             }
             albums.value = found
-            describeNewRecords(found)
             status.value = when {
                 artistNote != null -> artistNote
                 found.isNotEmpty() -> null
@@ -926,12 +926,6 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 LightText(text, LightTextVariant.Paragraph, lighten = true)
                                 if (aboutFromWiki) LightText("from Wikipedia", LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 8.dp))
                             }
-                            if (aboutText == null || aboutFromWiki) {
-                                when {
-                                    vibeNote != null -> LightText(vibeNote!!, LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 8.dp))
-                                    writingVibe -> LightText("writing a description…", LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 8.dp))
-                                }
-                            }
                             status?.let { LightText(it, LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 8.dp)) }
                         }
                         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
@@ -1026,19 +1020,6 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                             .lightClickable { viewModel.showArtist(name) }
                                             .padding(vertical = 12.dp),
                                     )
-                                }
-                                item {
-                                    val count by viewModel.vibeCount.collectAsState()
-                                    val haveKey by viewModel.hasClaudeKey.collectAsState()
-                                    val note by viewModel.vibeNote.collectAsState()
-                                    LightText(
-                                        "descriptions: $count of ${albums.count { it.playlistId.isEmpty() }}" +
-                                            (if (!haveKey) " · no Claude key" else ""),
-                                        LightTextVariant.Detail,
-                                        lighten = true,
-                                        modifier = Modifier.padding(top = 24.dp),
-                                    )
-                                    note?.let { LightText(it, LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 4.dp)) }
                                 }
                                 item {
                                     LightText(

@@ -28,7 +28,7 @@ object ToolEntryPoint : LightEntryPoint {
                     FileBrowserSpec(
                         label = "Keys",
                         path = KEY_DIR,
-                        headerText = "Upload records-key.txt from the Vinyl page, and a text file with your Claude API key (sk-ant-...).",
+                        headerText = "Upload records-key.txt from the Vinyl page.",
                     )
                 )
             )
