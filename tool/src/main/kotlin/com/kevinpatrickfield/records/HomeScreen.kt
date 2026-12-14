@@ -80,7 +80,8 @@ private val REFRESH = stringPreferencesKey("refresh_token")
 private val TARGET = stringPreferencesKey("target")
 private val SHELF = stringPreferencesKey("shelf")
 private val CLAUDE_KEY = stringPreferencesKey("claude_key")
-private const val VIBES_FILE = "cache/vibes.json"
+/** Bumped when the description style changes, so every record gets rewritten once. */
+private const val VIBES_FILE = "cache/vibes-v2.json"
 
 private const val CRATE = "vinyl"
 /** Any song in this playlist brings in every full album by its artist. */

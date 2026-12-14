@@ -53,12 +53,15 @@ class Claude(private val apiKey: String) {
                     "your own words and never quote or closely paraphrase a review. Then, "
             )
             append(
-                "In two or three sentences, describe what this album sounds and feels like to listen to: " +
-                    "textures, instruments, tempo, space, mood, the kind of moment it suits. " +
-                    "No biography, history, release details, chart or review talk, and no praise words like " +
-                    "\"masterpiece\" or \"stunning\". Write plainly, present tense, no title or heading. " +
-                    "If you don't know this album well, stay general and grounded in the details above " +
-                    "rather than inventing specifics."
+                "In three or four sentences, evoke how this album sounds and feels. Write like a poet with a " +
+                    "good ear: vivid, sensory images (light, weather, places, time of day, textures you could touch), " +
+                    "but every image should come from what is really in the music. " +
+                    "Name the main instruments and sounds. Say plainly whether it is instrumental or has vocals; " +
+                    "if it has vocals, say what kind (sung, spoken, wordless, choral) and how they sit in the mix, " +
+                    "and the language if it isn't English. " +
+                    "No biography, history, release details, chart or review talk, and no stock praise " +
+                    "(\"masterpiece\", \"stunning\", \"haunting\"). Present tense, no title or heading. " +
+                    "If you don't know this album well, stay general rather than inventing specifics."
             )
         }
         val body = buildJsonObject {
