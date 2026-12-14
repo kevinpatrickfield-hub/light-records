@@ -32,16 +32,20 @@ class Claude(private val apiKey: String) {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
     private val http = HttpClient(OkHttp) { expectSuccess = false }
 
-    suspend fun describeSound(album: String, artist: String, year: String, songs: List<String>, notes: String?): String {
+    suspend fun describeSound(album: String, artist: String, year: String, songs: List<String>, genres: List<String>, notes: String?): String {
         val prompt = buildString {
             appendLine("Album: $album")
             appendLine("Artist: $artist")
             if (year.isNotBlank()) appendLine("Year: $year")
             if (songs.isNotEmpty()) appendLine("Songs: " + songs.joinToString("; "))
+            if (genres.isNotEmpty()) appendLine("Genres: " + genres.joinToString(", "))
             if (!notes.isNullOrBlank()) appendLine("Background notes (for your reference only, do not repeat): $notes")
             appendLine()
             append(
-                "In two or three sentences, describe what this album sounds and feels like to listen to: " +
+                "First, search for one or two reviews of this album (Pitchfork, AllMusic, Bandcamp, The Quietus " +
+                    "and the like) to learn how it actually sounds. Use them only as reference: write entirely in " +
+                    "your own words and never quote or closely paraphrase a review. Then, " +
+                    "in two or three sentences, describe what this album sounds and feels like to listen to: " +
                     "textures, instruments, tempo, space, mood, the kind of moment it suits. " +
                     "No biography, history, release details, chart or review talk, and no praise words like " +
                     "\"masterpiece\" or \"stunning\". Write plainly, present tense, no title or heading. " +
@@ -51,7 +55,14 @@ class Claude(private val apiKey: String) {
         }
         val body = buildJsonObject {
             put("model", "claude-haiku-5-5")
-            put("max_tokens", 300)
+            put("max_tokens", 500)
+            put("tools", buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "web_search_20250305")
+                    put("name", "web_search")
+                    put("max_uses", 2)
+                })
+            })
             put("messages", buildJsonArray {
                 add(buildJsonObject {
                     put("role", "user")
@@ -68,7 +79,10 @@ class Claude(private val apiKey: String) {
         if (!res.status.isSuccess()) {
             throw ClaudeException(res.status.value, "Claude error ${res.status.value}")
         }
-        return json.decodeFromString<ClaudeReply>(text).content
+        // Only the text written after the last search is the description.
+        val blocks = json.decodeFromString<ClaudeReply>(text).content
+        val afterSearch = blocks.indexOfLast { it.type == "web_search_tool_result" }
+        return blocks.drop(afterSearch + 1)
             .filter { it.type == "text" }
             .joinToString("") { it.text }
             .trim()

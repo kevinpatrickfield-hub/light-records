@@ -389,7 +389,8 @@ class HomeViewModel(
                     val songs = runCatching { spotify.albumTracks(a.id).map { it.name } }.getOrDefault(emptyList())
                     val artist = a.artists.firstOrNull()?.name ?: a.artistNames
                     val notes = wiki.about(a.name, artist)
-                    val text = c.describeSound(a.name, a.artistNames, a.year, songs, notes)
+                    val genres = a.artists.firstOrNull()?.id?.takeIf { it.isNotBlank() }?.let { spotify.artistGenres(it) }.orEmpty()
+                    val text = c.describeSound(a.name, a.artistNames, a.year, songs, genres, notes)
                     if (text.isNotBlank()) {
                         vibes[a.id] = text
                         saveVibes()

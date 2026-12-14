@@ -133,6 +133,9 @@ data class PlayerState(
 )
 
 @Serializable
+internal data class ArtistGenres(val genres: List<String> = emptyList())
+
+@Serializable
 internal data class ErrorBody(val error: ErrorDetail? = null)
 
 @Serializable
@@ -282,6 +285,11 @@ class Spotify(
         }
         return out.values.toList()
     }
+
+    /** Genre labels Spotify keeps for an artist (often empty). */
+    suspend fun artistGenres(artistId: String): List<String> =
+        runCatching { json.decodeFromString<ArtistGenres>(call(HttpMethod.Get, "/artists/${enc(artistId)}")).genres }
+            .getOrDefault(emptyList())
 
     suspend fun setVolume(percent: Int, deviceId: String? = null) {
         val dev = deviceId?.let { "&device_id=${enc(it)}" } ?: ""
