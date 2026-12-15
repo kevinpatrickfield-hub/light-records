@@ -88,7 +88,7 @@
   "energy": "steady",
   "sound": "acoustic",
   "instruments": "guitars, keys, drums",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Blanco White|Green Island Days": {
   "vocals": "vocal",
@@ -193,7 +193,7 @@
   "energy": "steady",
   "sound": "acoustic",
   "instruments": "acoustic guitar, percussion, strings",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Nick Mulvey|New Mythology": {
   "vocals": "vocal",
@@ -382,7 +382,7 @@
   "energy": "steady",
   "sound": "acoustic",
   "instruments": "guitars, keys, drums",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Blind Pilot|In the Shadow of the Holy Mountain": {
   "vocals": "vocal",
@@ -396,7 +396,7 @@
   "energy": "steady",
   "sound": "acoustic",
   "instruments": "acoustic guitar, horns, upright bass",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Blind Pilot|3 Rounds and a Sound": {
   "vocals": "vocal",
@@ -466,7 +466,7 @@
   "energy": "steady",
   "sound": "acoustic",
   "instruments": "violin, whistling, guitar, drums",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Manchester Orchestra|A Black Mile To The Surface": {
   "vocals": "vocal",
@@ -480,7 +480,7 @@
   "energy": "steady",
   "sound": "mixed",
   "instruments": "guitar, keys, layered voices",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Blanco White|On the Other Side": {
   "vocals": "vocal",
@@ -522,7 +522,7 @@
   "energy": "steady",
   "sound": "acoustic",
   "instruments": "guitars, piano, drums",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Nick Drake|Pink Moon": {
   "vocals": "vocal",
@@ -536,7 +536,7 @@
   "energy": "steady",
   "sound": "acoustic",
   "instruments": "banjo, piano, horns, strings, choir",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Khruangbin|Texas Moon": {
   "vocals": "vocal",
@@ -550,7 +550,7 @@
   "energy": "steady",
   "sound": "mixed",
   "instruments": "guitar, horns, synths, layered voices",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Khruangbin|A LA SALA": {
   "vocals": "instrumental",
@@ -564,7 +564,7 @@
   "energy": "steady",
   "sound": "mixed",
   "instruments": "electric guitar, bass, drums",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Hermanos Gutiérrez|Hoy Como Ayer": {
   "vocals": "instrumental",
@@ -592,7 +592,7 @@
   "energy": "steady",
   "sound": "mixed",
   "instruments": "guitars, keys, drums",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Hermanos Gutiérrez|Hijos Del Sol": {
   "vocals": "instrumental",
@@ -620,7 +620,7 @@
   "energy": "steady",
   "sound": "acoustic",
   "instruments": "guitars, many voices",
-  "genre": "folk"
+  "genre": "indie folk"
  },
  "Ocie Elliott|In That Room": {
   "vocals": "vocal",
@@ -641,6 +641,76 @@
   "energy": "calm",
   "sound": "mixed",
   "instruments": "guitar, piano, voices",
-  "genre": "folk"
+  "genre": "indie folk"
+ },
+ "Nala Sinephro|Space 1.8": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "harp, modular synths, saxophone",
+  "genre": "jazz"
+ },
+ "Floating Points|Promises": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "saxophone, harpsichord, strings, synths",
+  "genre": "jazz"
+ },
+ "GoGo Penguin|Man Made Object": {
+  "vocals": "instrumental",
+  "energy": "lively",
+  "sound": "acoustic",
+  "instruments": "piano, double bass, drums",
+  "genre": "jazz"
+ },
+ "Nils Frahm|All Melody": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "piano, organ, synths, choir",
+  "genre": "ambient & piano"
+ },
+ "Kiasmos|Kiasmos": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "electronic",
+  "instruments": "synths, piano, strings",
+  "genre": "electronic"
+ },
+ "Four Tet|There Is Love in You": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "electronic",
+  "instruments": "samples, chimes, beats",
+  "genre": "electronic"
+ },
+ "Bonobo|Black Sands": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "beats, strings, bass, clarinet",
+  "genre": "electronic"
+ },
+ "Hiatus Kaiyote|Mood Valiant": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "keys, bass, drums, horns",
+  "genre": "groove & psych"
+ },
+ "Toots & The Maytals|Funky Kingston": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "acoustic",
+  "instruments": "guitar, organ, bass, drums",
+  "genre": "reggae"
+ },
+ "Tinariwen|Amadjar": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "desert guitars, hand drums, voices",
+  "genre": "cinematic guitar"
  }
 }
