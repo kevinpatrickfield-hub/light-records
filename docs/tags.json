@@ -712,5 +712,376 @@
   "sound": "acoustic",
   "instruments": "desert guitars, hand drums, voices",
   "genre": "cinematic guitar"
+ },
+ "Slow Dreams|Open Field": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "piano",
+  "genre": "ambient & piano"
+ },
+ "Tow'rs|New Nostalgia": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, banjo, harmonies",
+  "genre": "indie folk"
+ },
+ "Matthew Halsall|Sending My Love (Special Edition)": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "trumpet, piano, double bass, drums",
+  "genre": "jazz"
+ },
+ "Matthew Halsall|When the World Was One (Special Edition)": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "trumpet, harp, koto, flute",
+  "genre": "jazz"
+ },
+ "Matthew Halsall|Into Forever": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "trumpet, harp, strings, voice",
+  "genre": "jazz"
+ },
+ "Matthew Halsall|Salute to the Sun": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "trumpet, harp, flute, percussion",
+  "genre": "jazz"
+ },
+ "Matthew Halsall|Salute to the Sun (Live at Hallé St Peter's)": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "trumpet, harp, flute, percussion",
+  "genre": "jazz"
+ },
+ "Vega Trails|Sierra Tracks": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "saxophone, double bass, guitar",
+  "genre": "jazz"
+ },
+ "Mammal Hands|Shadow Work": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "saxophone, piano, drums",
+  "genre": "jazz"
+ },
+ "Mammal Hands|Floa": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "saxophone, piano, drums",
+  "genre": "jazz"
+ },
+ "José González|This Is How We Walk On The Moon": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "nylon guitar, voice",
+  "genre": "folk"
+ },
+ "Jasmine Myra|Horizons": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "saxophone, strings, harp, piano",
+  "genre": "jazz"
+ },
+ "GoGo Penguin|v2.0 (Deluxe Edition)": {
+  "vocals": "instrumental",
+  "energy": "lively",
+  "sound": "acoustic",
+  "instruments": "piano, double bass, drums",
+  "genre": "jazz"
+ },
+ "Mammal Hands|Gift from the Trees": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "saxophone, piano, drums",
+  "genre": "jazz"
+ },
+ "Svaneborg Kardyb|Haven": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "Wurlitzer, synths, drums",
+  "genre": "jazz"
+ },
+ "José González|Local Valley": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "nylon guitar, voice",
+  "genre": "folk"
+ },
+ "Hania Rani|Home": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "piano, voice, synths",
+  "genre": "ambient & piano"
+ },
+ "GoGo Penguin|A Humdrum Star": {
+  "vocals": "instrumental",
+  "energy": "lively",
+  "sound": "acoustic",
+  "instruments": "piano, double bass, drums",
+  "genre": "jazz"
+ },
+ "Yuuf|Silky Spring": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, bass, organ, percussion",
+  "genre": "groove & psych"
+ },
+ "Okonski|Entrance Music": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "piano, double bass, drums",
+  "genre": "jazz"
+ },
+ "Andrew Bird|Noble Beast": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "violin, whistling, guitar",
+  "genre": "indie folk"
+ },
+ "The Shins|Oh, Inverted World (20th Anniversary Remaster)": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, organ, drums",
+  "genre": "indie pop"
+ },
+ "Iron & Wine|Around the Well": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, banjo, voice",
+  "genre": "folk"
+ },
+ "Beirut|Gulag Orkestar": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "brass, accordion, ukulele",
+  "genre": "indie folk"
+ },
+ "Khruangbin|Mordechai": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, bass, drums",
+  "genre": "groove & psych"
+ },
+ "Bon Iver|22, A Million": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "electronic",
+  "instruments": "synths, processed voice, saxophones",
+  "genre": "electronic"
+ },
+ "Maribou State|Kingdoms In Colour": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "electronic",
+  "instruments": "synths, guitar, samples",
+  "genre": "electronic"
+ },
+ "DOPE LEMON|Honey Bones": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "guitar, bass, drums",
+  "genre": "groove & psych"
+ },
+ "José González|Vestiges & Claws": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "nylon guitar, percussion, voice",
+  "genre": "folk"
+ },
+ "Michael Nau|Mowing": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "guitar, organ, voice",
+  "genre": "folk"
+ },
+ "Brian Eno|Another Green World (2004 Remaster)": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "synths, guitar, piano",
+  "genre": "ambient & piano"
+ },
+ "Beirut|The Flying Club Cup": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "brass, accordion, strings",
+  "genre": "indie folk"
+ },
+ "Bonobo|Migration": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "electronic",
+  "instruments": "synths, strings, samples",
+  "genre": "electronic"
+ },
+ "Maribou State|Portraits Outtakes": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "electronic",
+  "instruments": "synths, samples, drums",
+  "genre": "electronic"
+ },
+ "Broken Bells|Broken Bells": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "synths, guitar, drums",
+  "genre": "indie pop"
+ },
+ "Khruangbin|Texas Sun": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "guitar, bass, drums",
+  "genre": "groove & psych"
+ },
+ "Sigur Rós|Ágætis byrjun": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "bowed guitar, strings, organ",
+  "genre": "ambient & piano"
+ },
+ "Sufjan Stevens|A Beginner's Mind": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, harmonies",
+  "genre": "indie folk"
+ },
+ "Jaguar Sun|Forever and More": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "guitar, synths, drums",
+  "genre": "indie pop"
+ },
+ "Beirut|Artifacts": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "brass, ukulele, accordion",
+  "genre": "indie folk"
+ },
+ "Kishi Bashi|Lighght (Deluxe Version)": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "violin, loops, voice",
+  "genre": "indie pop"
+ },
+ "Nick Mulvey|Dancing For The Answers - EP": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, voice",
+  "genre": "folk"
+ },
+ "Bon Iver|i,i": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "synths, horns, voice",
+  "genre": "indie folk"
+ },
+ "Local Natives|Sunlit Youth": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "synths, guitar, drums",
+  "genre": "indie rock"
+ },
+ "Bombay Bicycle Club|A Different Kind Of Fix": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "guitar, drums, synths",
+  "genre": "indie rock"
+ },
+ "Andrew Bird|Are You Serious": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "violin, guitar, drums",
+  "genre": "indie pop"
+ },
+ "Local Natives|Hummingbird (Deluxe Version)": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, piano, drums",
+  "genre": "indie rock"
+ },
+ "Kishi Bashi|Omoiyari": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "violin, banjo, strings",
+  "genre": "indie folk"
+ },
+ "Sufjan Stevens|Carrie & Lowell": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, banjo, voice",
+  "genre": "folk"
+ },
+ "Destroyer|Kaputt": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "saxophone, synths, trumpet",
+  "genre": "indie pop"
+ },
+ "Sufjan Stevens|The Avalanche": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "banjo, horns, strings",
+  "genre": "indie folk"
+ },
+ "Andrew Bird|The Mysterious Production of Eggs": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "violin, whistling, guitar",
+  "genre": "indie folk"
+ },
+ "Dirty Projectors|Swing Lo Magellan": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, harmonies, drums",
+  "genre": "indie rock"
  }
 }
