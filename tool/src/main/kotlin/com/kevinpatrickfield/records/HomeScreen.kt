@@ -292,8 +292,8 @@ class HomeViewModel(
     /** Leave the record playing and go back to the shelf. */
     fun toShelf() { flipped.value = false; bigCover.value = false }
 
-    private val fadeSteps = 8
-    private val fadeStepMs = 220L
+    private val fadeSteps = 3
+    private val fadeStepMs = 300L
 
     /** Turns the music down to silence over about two seconds; returns the volume to come back to. */
     private suspend fun fadeOut(): Int {
@@ -347,9 +347,9 @@ class HomeViewModel(
             runCatching { spotify.setVolume(0, deviceId) }
             spotify.playTracks(deviceId, listOf(crackle) + uris)
             val soft = (level * 0.25).toInt().coerceAtLeast(4)
-            for (i in 1..5) { runCatching { spotify.setVolume(soft * i / 5, deviceId) }; delay(240) }
+            for (v in listOf(soft / 2, soft)) { runCatching { spotify.setVolume(v, deviceId) }; delay(400) }
             delay(1800)
-            for (i in 4 downTo 0) { runCatching { spotify.setVolume(soft * i / 5, deviceId) }; delay(200) }
+            for (v in listOf(soft / 2, 0)) { runCatching { spotify.setVolume(v, deviceId) }; delay(300) }
             spotify.next(deviceId)
             delay(250)
         } finally {
