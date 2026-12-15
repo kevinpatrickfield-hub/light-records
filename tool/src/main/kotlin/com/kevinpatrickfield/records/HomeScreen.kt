@@ -141,6 +141,8 @@ class HomeViewModel(
     val playingId = MutableStateFlow<String?>(null)
     /** In the list: the artist whose albums are showing, or null for the artist index. */
     val listArtist = MutableStateFlow<String?>(null)
+    /** In the genres view: the genre whose covers are showing, or null for the genre list. */
+    val listGenre = MutableStateFlow<String?>(null)
     /** Covers for the shelf, by album id; only the most recent ones are kept. */
     val covers = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     private val coverCache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
@@ -173,7 +175,7 @@ class HomeViewModel(
             importKeyFile()
             val p = dataStore.data.first()
             target.value = p[TARGET] ?: "app"
-            shelfMode.value = (p[SHELF] ?: "grid").let { if (it == "list") "list" else "grid" }
+            shelfMode.value = (p[SHELF] ?: "grid").let { if (it in listOf("artists", "genres")) it else "grid" }
             val ok = p[CLIENT_ID] != null && p[REFRESH] != null
             hasKey.value = ok
             if (!ok) return@launch
@@ -200,9 +202,32 @@ class HomeViewModel(
     fun showNow() { bigCover.value = true }
 
     fun showArtist(name: String?) { listArtist.value = name }
+    fun showGenre(name: String?) { listGenre.value = name }
+
+    /** One step back on the shelf: an artist's albums → artists, a genre's covers → genres, anything else → covers. */
+    fun shelfBack(): Boolean {
+        when {
+            listArtist.value != null -> listArtist.value = null
+            listGenre.value != null -> listGenre.value = null
+            shelfMode.value != "grid" -> setShelfMode("grid")
+            else -> return false
+        }
+        return true
+    }
+
+    /** From the back of the sleeve (when paused): put on a whole side from its first song. */
+    fun playWholeSide(index: Int) {
+        if (now.value?.isPlaying == true) return
+        val all = currentSides.value ?: return
+        val album = currentRecord ?: return
+        sides.value = all
+        selected.value = album
+        playSide(index)
+    }
 
     fun setShelfMode(mode: String) {
         listArtist.value = null
+        listGenre.value = null
         shelfMode.value = mode
         viewModelScope.launch(Dispatchers.IO) { dataStore.edit { it[SHELF] = mode } }
     }
@@ -583,8 +608,7 @@ class HomeViewModel(
             return true
         }
         if (selected.value != null) { selected.value = null; status.value = null; return true }
-        if (listArtist.value != null) { listArtist.value = null; return true }
-        return false
+        return shelfBack()
     }
 
     private suspend fun pickDevice(): Device? {
@@ -792,21 +816,22 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                 // The back of the sleeve.
                 if (bigCover && flipped && (track != null || back != null)) {
                     // Album and band across the top. The back arrow only appears once the record is paused.
+                    // The name stays put; an up arrow appears beside it once the record is paused.
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 8.dp, end = 24.dp, bottom = 8.dp),
+                        Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (!playing) {
-                            LightIcon(
-                                icon = LightIcons.BACK,
-                                modifier = Modifier.lightClickable { viewModel.toShelf() }.padding(12.dp),
-                            )
-                        } else {
-                            Spacer(Modifier.size(16.dp))
-                        }
                         Column(Modifier.weight(1f).lightClickable { viewModel.tapCover() }) {
                             LightText(nowAlbum, LightTextVariant.Subheading, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             LightText(nowArtist, LightTextVariant.Copy, lighten = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                            if (!playing) {
+                                LightIcon(
+                                    icon = LightIcons.UP,
+                                    modifier = Modifier.lightClickable { viewModel.toShelf() }.padding(10.dp),
+                                )
+                            }
                         }
                     }
                     Box(Modifier.fillMaxSize()) {
@@ -814,10 +839,14 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                             if (back == null) item { LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(top = 12.dp)) }
                             back?.forEachIndexed { si, songs ->
                                 item {
+                                    // Paused: tap a side to put it on from the top.
                                     LightText(
-                                        "Side ${'A' + si}",
+                                        "Side ${'A' + si}  ${minutes(songs.sumOf { it.durationMs })}",
                                         LightTextVariant.Subheading,
-                                        modifier = Modifier.padding(top = if (si == 0) 8.dp else 24.dp, bottom = 6.dp),
+                                        underline = !playing,
+                                        modifier = Modifier
+                                            .padding(top = if (si == 0) 8.dp else 24.dp, bottom = 6.dp)
+                                            .then(if (!playing) Modifier.lightClickable { viewModel.playWholeSide(si) } else Modifier),
                                     )
                                 }
                                 items(songs, key = { "$si/${it.uri}" }) { song ->
@@ -844,16 +873,9 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 .padding(horizontal = 24.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            LightText("−", LightTextVariant.Heading, modifier = Modifier.lightClickable { viewModel.nudgeVolume(-5) }.padding(end = 22.dp, top = 6.dp, bottom = 6.dp))
-                            LightText(volume?.toString() ?: "–", LightTextVariant.Copy, lighten = true)
-                            LightText("+", LightTextVariant.Heading, modifier = Modifier.lightClickable { viewModel.nudgeVolume(5) }.padding(start = 22.dp, top = 6.dp, bottom = 6.dp))
-                            Spacer(Modifier.weight(1f))
-                            LightText(
-                                if (playing) "pause" else "play",
-                                LightTextVariant.Subheading,
-                                underline = true,
-                                modifier = Modifier.lightClickable { viewModel.control("toggle") }.padding(8.dp),
-                            )
+                            LightText("−", LightTextVariant.Title, modifier = Modifier.lightClickable { viewModel.nudgeVolume(-5) }.padding(end = 26.dp, top = 4.dp, bottom = 4.dp))
+                            LightText(volume?.toString() ?: "–", LightTextVariant.Subheading, lighten = true)
+                            LightText("+", LightTextVariant.Title, modifier = Modifier.lightClickable { viewModel.nudgeVolume(5) }.padding(start = 26.dp, top = 4.dp, bottom = 4.dp))
                         }
                     }
                     return@Column
@@ -916,7 +938,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 }
                                 sides?.takeIf { it.size > 1 }?.let { sd ->
                                     LightText(
-                                        sd.mapIndexed { i, songs -> "${'A' + i} " + minutes(songs.sumOf { it.durationMs }) }.joinToString(" · "),
+                                        sd.mapIndexed { i, songs -> "${'A' + i} " + minutes(songs.sumOf { it.durationMs }) }.joinToString("  "),
                                         LightTextVariant.Detail,
                                         lighten = true,
                                     )
@@ -978,7 +1000,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                             }
                             true
                         }
-                        if (ended == null && !interrupted) viewModel.setShelfMode(if (mode == "list") "grid" else "list")
+                        if (ended == null && !interrupted) viewModel.setShelfMode("menu")
                     }
                 }
                 status?.let {
@@ -989,57 +1011,88 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                     return@Column
                 }
 
-                when (mode) {
-                    "grid" -> {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxSize().then(holdToSwitch),
-                        ) {
-                            gridItems(albums, key = { it.uri }) { a ->
-                                LaunchedEffect(a.id) { viewModel.needCover(a) }
-                                val onTurntable = a.id == playingId
-                                ShelfCover(
-                                    a,
-                                    covers[a.id],
-                                    Modifier.fillMaxWidth().then(
-                                        if (onTurntable) Modifier.border(3.dp, LightThemeTokens.colors.content) else Modifier
-                                    ),
-                                ) { if (onTurntable) viewModel.showNow() else viewModel.open(a) }
-                            }
+                val artist by viewModel.listArtist.collectAsState()
+                val genre by viewModel.listGenre.collectAsState()
+                val tagOf = { a: Album -> tags[Tags.key(a.artists.firstOrNull()?.name ?: a.artistNames, a.name)] }
+
+                // A back arrow on every shelf view except the covers themselves.
+                if (mode != "grid") {
+                    LightTopBar(leftButton = LightBarButton.LightIcon(LightIcons.BACK, onClick = { viewModel.shelfBack() }))
+                }
+
+                @Composable
+                fun CoverGrid(list: List<Album>) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize().then(holdToSwitch),
+                    ) {
+                        gridItems(list, key = { it.uri }) { a ->
+                            LaunchedEffect(a.id) { viewModel.needCover(a) }
+                            val onTurntable = a.id == playingId
+                            ShelfCover(
+                                a,
+                                covers[a.id],
+                                Modifier.fillMaxWidth().then(
+                                    if (onTurntable) Modifier.border(3.dp, LightThemeTokens.colors.content) else Modifier
+                                ),
+                            ) { if (onTurntable) viewModel.showNow() else viewModel.open(a) }
                         }
                     }
+                }
+
+                @Composable
+                fun Choice(label: String, onClick: () -> Unit) {
+                    LightText(
+                        label,
+                        LightTextVariant.Copy,
+                        modifier = Modifier.fillMaxWidth().lightClickable(onClick = onClick).padding(vertical = 12.dp),
+                    )
+                }
+
+                when (mode) {
+                    "grid" -> CoverGrid(albums)
+
+                    // Held for 7 seconds: choose how to browse.
+                    "menu" -> Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                        Choice("covers") { viewModel.setShelfMode("grid") }
+                        Choice("artists") { viewModel.setShelfMode("artists") }
+                        Choice("genres") { viewModel.setShelfMode("genres") }
+                        LightText(
+                            if (target == "app") "plays in: Spotify app (lossless)" else "plays in: Vinyl page",
+                            LightTextVariant.Detail,
+                            underline = true,
+                            lighten = true,
+                            modifier = Modifier.padding(vertical = 28.dp).lightClickable { viewModel.toggleTarget() },
+                        )
+                    }
+
+                    "genres" -> {
+                        val chosen = genre
+                        val byGenre = albums.filter { it.playlistId.isEmpty() }
+                            .groupBy { tagOf(it)?.genre?.takeIf { g -> g.isNotBlank() } ?: "not tagged yet" }
+                        if (chosen == null) {
+                            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                                val names = byGenre.keys.sortedWith(compareBy({ it == "not tagged yet" }, { it }))
+                                items(names, key = { "genre/$it" }) { g ->
+                                    Choice("$g  ${byGenre[g]?.size ?: 0}") { viewModel.showGenre(g) }
+                                }
+                            }
+                        } else {
+                            CoverGrid(byGenre[chosen].orEmpty())
+                        }
+                    }
+
                     else -> {
-                        val artist by viewModel.listArtist.collectAsState()
                         val byArtist = albums.groupBy { shelfArtist(it) }
-                        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp).then(holdToSwitch)) {
+                        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
                             val chosen = artist
                             if (chosen == null) {
                                 // Artists, A to Z ("The" ignored).
                                 val names = byArtist.keys.sortedBy { norm(it).removePrefix("the ") }
-                                items(names, key = { "artist/$it" }) { name ->
-                                    LightText(
-                                        name,
-                                        LightTextVariant.Copy,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .lightClickable { viewModel.showArtist(name) }
-                                            .padding(vertical = 12.dp),
-                                    )
-                                }
-                                item {
-                                    LightText(
-                                        if (target == "app") "plays in: Spotify app (lossless)" else "plays in: Vinyl page",
-                                        LightTextVariant.Detail,
-                                        underline = true,
-                                        lighten = true,
-                                        modifier = Modifier
-                                            .padding(vertical = 24.dp)
-                                            .lightClickable { viewModel.toggleTarget() },
-                                    )
-                                }
+                                items(names, key = { "artist/$it" }) { name -> Choice(name) { viewModel.showArtist(name) } }
                             } else {
                                 item {
                                     LightText(chosen, LightTextVariant.Subheading, modifier = Modifier.padding(bottom = 8.dp))
@@ -1064,8 +1117,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
     }
 }
 
-/** A side's running time, like "21 min". */
-private fun minutes(ms: Long): String = "${(ms + 30_000) / 60_000} min"
+/** A side's running time, like "21M". */
+private fun minutes(ms: Long): String = "${(ms + 30_000) / 60_000}M"
 
 /** Who a record is filed under in the list: its main artist, or "Playlists". */
 private fun shelfArtist(a: Album): String =
