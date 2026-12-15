@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -79,6 +80,7 @@ private val CLIENT_ID = stringPreferencesKey("client_id")
 private val REFRESH = stringPreferencesKey("refresh_token")
 private val TARGET = stringPreferencesKey("target")
 private val SHELF = stringPreferencesKey("shelf")
+private val PLAY_ON = stringPreferencesKey("play_on")
 private val CLAUDE_KEY = stringPreferencesKey("claude_key")
 /** Bumped when the description style changes, so every record gets rewritten once. */
 private val CRACKLE = stringPreferencesKey("crackle")
@@ -144,6 +146,9 @@ class HomeViewModel(
     val listArtist = MutableStateFlow<String?>(null)
     /** In the genres view: the genre whose covers are showing, or null for the genre list. */
     val listGenre = MutableStateFlow<String?>(null)
+    /** Spotify devices for "plays on", and the one chosen (by name; empty = the laptop's Spotify app). */
+    val devices = MutableStateFlow<List<Device>?>(null)
+    val playOn = MutableStateFlow("")
     /** Covers for the shelf, by album id; only the most recent ones are kept. */
     val covers = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     private val coverCache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
@@ -180,6 +185,7 @@ class HomeViewModel(
             importKeyFile()
             val p = dataStore.data.first()
             target.value = p[TARGET] ?: "app"
+            playOn.value = p[PLAY_ON] ?: ""
             shelfMode.value = (p[SHELF] ?: "grid").let { if (it in listOf("artists", "genres")) it else "grid" }
             val ok = p[CLIENT_ID] != null && p[REFRESH] != null
             hasKey.value = ok
@@ -230,7 +236,21 @@ class HomeViewModel(
         playSide(index)
     }
 
+    fun loadDevices() {
+        devices.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            devices.value = runCatching { spotify.devices().filter { it.id != null && it.name != PAGE_DEVICE } }
+                .getOrElse { status.value = message(it as? Exception ?: Exception()); emptyList() }
+        }
+    }
+
+    fun choosePlayOn(name: String) {
+        playOn.value = name
+        viewModelScope.launch(Dispatchers.IO) { dataStore.edit { it[PLAY_ON] = name } }
+    }
+
     fun setShelfMode(mode: String) {
+        if (mode == "menu") loadDevices()
         listArtist.value = null
         listGenre.value = null
         shelfMode.value = mode
@@ -649,6 +669,11 @@ class HomeViewModel(
 
     private suspend fun pickDevice(): Device? {
         val devices = spotify.devices().filter { it.id != null }
+        val want = playOn.value
+        if (want.isNotEmpty()) {
+            devices.firstOrNull { it.name == want }?.let { return it }
+            status.value = "$want isn't available right now."
+        }
         return if (target.value == "app") {
             devices.firstOrNull { it.type.equals("Computer", true) && it.name != PAGE_DEVICE }
         } else {
@@ -972,13 +997,6 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 LightText(sel.name, LightTextVariant.Subheading, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 LightText(sel.artistNames, LightTextVariant.Copy, lighten = true, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 (notes ?: sel.year.takeIf { it.isNotBlank() })?.let { LightText(it, LightTextVariant.Detail, lighten = true) }
-                                tags[Tags.key(sel.artists.firstOrNull()?.name ?: sel.artistNames, sel.name)]?.let { t ->
-                                    val line1 = listOf(t.vocals, t.energy, t.sound)
-                                        .filter { it.isNotBlank() }.joinToString(" · ")
-                                    val line2 = listOf(t.instruments, t.genre).filter { it.isNotBlank() }.joinToString(" · ")
-                                    if (line1.isNotBlank()) LightText(line1, LightTextVariant.Detail, modifier = Modifier.padding(top = 6.dp))
-                                    if (line2.isNotBlank()) LightText(line2, LightTextVariant.Detail, lighten = true, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
                                 sides?.takeIf { it.size > 1 }?.let { sd ->
                                     LightText(
                                         sd.mapIndexed { i, songs -> "${'A' + i} " + minutes(songs.sumOf { it.durationMs }) }.joinToString("  "),
@@ -995,6 +1013,17 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                 .padding(top = 16.dp)
                                 .verticalScroll(rememberScrollState())
                         ) {
+                            tags[Tags.key(sel.artists.firstOrNull()?.name ?: sel.artistNames, sel.name)]?.let { t ->
+                                listOf("Vocals" to t.vocals, "Energy" to t.energy, "Sound" to t.sound,
+                                    "Instruments" to t.instruments, "Genre" to t.genre)
+                                    .filter { it.second.isNotBlank() }
+                                    .forEach { (label, value) ->
+                                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                            LightText(label, LightTextVariant.Detail, lighten = true, modifier = Modifier.width(118.dp))
+                                            LightText(value.replaceFirstChar { it.uppercase() }, LightTextVariant.Detail, modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                            }
                             aboutText?.let { text ->
                                 LightText(text, LightTextVariant.Paragraph, lighten = true)
                                 if (aboutFromWiki) LightText("from Wikipedia", LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 8.dp))
@@ -1024,7 +1053,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                     return@Column
                 }
 
-                // The shelf: covers only. Hold anywhere for 7 seconds to switch between covers and names.
+                // The shelf: covers only. Hold anywhere for 5 seconds to switch between covers and names.
                 val mode by viewModel.shelfMode.collectAsState()
                 val covers by viewModel.covers.collectAsState()
                 val playingId by viewModel.playingId.collectAsState()
@@ -1033,7 +1062,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                         // Only a finger held still for the whole 7 seconds counts; scrolling or lifting never does.
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         var interrupted = false
-                        val ended = withTimeoutOrNull(7000L) {
+                        val ended = withTimeoutOrNull(5000L) {
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
                                 val ch = ev.changes.firstOrNull { it.id == down.id }
@@ -1103,13 +1132,24 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                         Choice("covers") { viewModel.setShelfMode("grid") }
                         Choice("artists") { viewModel.setShelfMode("artists") }
                         Choice("genres") { viewModel.setShelfMode("genres") }
+                        val devs by viewModel.devices.collectAsState()
+                        val playOn by viewModel.playOn.collectAsState()
+                        LightText("plays on", LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(top = 24.dp))
                         LightText(
-                            if (target == "app") "plays in: Spotify app (lossless)" else "plays in: Vinyl page",
-                            LightTextVariant.Detail,
-                            underline = true,
-                            lighten = true,
-                            modifier = Modifier.padding(vertical = 28.dp).lightClickable { viewModel.toggleTarget() },
+                            "laptop, Spotify app" + if (playOn.isEmpty()) " ·" else "",
+                            LightTextVariant.Copy,
+                            lighten = playOn.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().lightClickable { viewModel.choosePlayOn("") }.padding(vertical = 10.dp),
                         )
+                        if (devs == null) LightText("…", LightTextVariant.Copy, lighten = true)
+                        devs.orEmpty().forEach { d ->
+                            LightText(
+                                d.name + if (d.name == playOn) " ·" else "",
+                                LightTextVariant.Copy,
+                                lighten = d.name != playOn,
+                                modifier = Modifier.fillMaxWidth().lightClickable { viewModel.choosePlayOn(d.name) }.padding(vertical = 10.dp),
+                            )
+                        }
                     }
 
                     "genres" -> {

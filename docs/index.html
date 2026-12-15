@@ -77,7 +77,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v26</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v28</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="copylist">copy album list</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -98,7 +98,7 @@ code{overflow-wrap:anywhere;color:#fff}
 
 <style>
 /* ---------- iPhone layout (small screens): covers in color on black ---------- */
-#mobile{min-height:100vh;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#mobile{min-height:100vh;padding:calc(env(safe-area-inset-top) + 24px) 16px calc(env(safe-area-inset-bottom) + 24px);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #mobile img{-webkit-touch-callout:none;-webkit-user-drag:none}
 .mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .mgrid button{aspect-ratio:1;background:#141414;display:block;overflow:hidden;position:relative}
@@ -115,7 +115,14 @@ code{overflow-wrap:anywhere;color:#fff}
 .mhead h2{font-size:22px;font-weight:500;line-height:1.2;margin:0}
 .mhead p{margin:4px 0 0;color:var(--mute);font-size:15px}
 .mhead .tg{color:#ddd}
-.msides{display:flex;margin-top:auto;padding-top:24px}
+.mbig{display:block;width:78%;margin:4px auto 0;aspect-ratio:1;object-fit:cover;background:#141414}
+.mt{font-size:24px;font-weight:500;line-height:1.2;margin:22px 0 0;text-align:center}
+.ma{color:var(--mute);font-size:17px;margin:4px 0 0;text-align:center}
+.mdl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0;margin:24px 0 0;border-top:1px solid #1e1e1e}
+.mdl dt,.mdl dd{margin:0;padding:11px 0;border-bottom:1px solid #1e1e1e;font-size:16px}
+.mdl dt{color:var(--mute);padding-right:18px}
+.mdl dd{color:#e8e8e8}
+.msides{display:flex;margin-top:auto;padding-top:20px;position:sticky;bottom:0;background:linear-gradient(transparent,#000 30%);padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
 .msides button{flex:1;text-align:center;font-size:22px;padding:16px 0;text-decoration:underline;text-underline-offset:6px}
 .mfront{position:fixed;inset:0;background:#000;display:grid;place-items:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 .mfront img{width:100vw;max-width:100vh;aspect-ratio:1;object-fit:cover;transition:opacity .4s}
@@ -285,7 +292,9 @@ async function play(a,list,side,startUri){
   try{
     let dev=via==='app'?null:deviceId;
     if(!dev){const d=await api('/me/player/devices');const l=(d?.devices||[]).filter(x=>x.id!==deviceId);
-      const p=(via==='app'&&l.find(x=>x.type==='Computer'))||l.find(x=>x.is_active)||l[0];
+      const want=LS.get('rs_devname');
+      const p=(want&&(l.find(x=>x.id===LS.get('rs_devid'))||l.find(x=>x.name===want)))||(via==='app'&&l.find(x=>x.type==='Computer'))||l.find(x=>x.is_active)||l[0];
+      if(want&&!l.some(x=>x.name===want))toast(want+' isn’t available right now, so playing on '+(p?.name||'another device')+'.');
       if(!p){const seen=(d?.devices||[]).map(x=>x.name).join(', ')||'none';throw new Error((via==='app'?'Spotify can’t see your Spotify app yet. In the app, play any song for a second, then try again.':'No Spotify player found. Open Spotify on this laptop, then try again.')+' (Players Spotify sees: '+seen+')')}dev=p.id}
     const lv=vol??50;if(st&&!st.paused)await fade(lv,0);else await setVol(0,dev);
     try{await api('/me/player/shuffle?state=false&device_id='+encodeURIComponent(dev),{method:'PUT'})}catch(e){}
@@ -433,20 +442,21 @@ $('#reset').addEventListener('click',()=>{LS.del('rs_cid');LS.del('rs_tok');cid=
 
 
 /* ---------- iPhone layout ---------- */
-let mView='grid',mSel=null,mFlip=false,mMode='grid',mArtist=null,mGenre=null,tags={},notes={};
+let mDevices=null,mView='grid',mSel=null,mFlip=false,mMode='grid',mArtist=null,mGenre=null,tags={},notes={};
 const first=a=>(a.artist||'').split(', ')[0];
 const tkey=(artist,album)=>{const t=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s*[(\[].*$/,'').replace(/[^\p{L}\p{N} ]/gu,'').toLowerCase().trim();return t(artist)+'|'+t(album)};
 const tagOf=a=>tags[tkey(first(a),a.name)];
 async function loadTags(){try{const r=await fetch('tags.json',{cache:'no-store'});const d=await r.json();tags={};for(const k in d){const[p,q]=k.split('|');tags[tkey(p,q)]=d[k]}}catch(e){}}
+async function loadDevices(){mDevices=null;try{const d=await api('/me/player/devices');mDevices=(d?.devices||[]).filter(x=>x.id&&x.name!=='Vinyl')}catch(e){mDevices=[];toast(e.message)}if(mMode==='menu')mRender()}
 /* Sleeve notes: "Released March 4, 2016 · Gondwana Records". */
 async function sleeveNotes(a){
-  if(a.plId||notes[a.id]!==undefined)return;notes[a.id]='';
+  if(a.plId||notes[a.id]!==undefined)return;notes[a.id]={};
   try{
     const d=await api('/albums/'+a.id);const M_=['January','February','March','April','May','June','July','August','September','October','November','December'];
     const p=(d.release_date||'').split('-');
     const date=d.release_date_precision==='day'&&p.length===3?`${M_[+p[1]-1]} ${+p[2]}, ${p[0]}`:d.release_date_precision==='month'&&p.length>=2?`${M_[+p[1]-1]} ${p[0]}`:(p[0]||'');
     const label=(d.label||'').trim()||((d.copyrights||[]).find(c=>c.type==='P')?.text||'').replace(/^(℗|©|\(P\)|\(C\)|\s|\d)+/,'').trim();
-    notes[a.id]=[date&&'Released '+date,label].filter(Boolean).join(' · ');
+    notes[a.id]={date,label};
   }catch(e){}
   mRender();
 }
@@ -460,6 +470,8 @@ function mBack(){
 }
 function mRender(){
   if(!M)return;const el=$('#mobile');const playing=st&&!st.paused;
+  // Every new screen starts at the top, below the status bar.
+  const where=[mView,mFlip,mMode,mArtist,mGenre,mSel?.id].join('|');if(where!==mRender.last){mRender.last=where;window.scrollTo(0,0)}
   const t=st?.track;const rec=current&&t&&current.uris.has(t.uri)?current.rec:null;
   if(mView==='now'&&current){
     const r=current.rec,sd=current.sides||[];
@@ -472,22 +484,28 @@ function mRender(){
     }
     el.innerHTML=`<div class="mback"><div class="top"><div data-m="flip"><h2>${esc(r.name)}</h2><p>${esc(r.artist)}</p></div><button class="up" data-m="up" aria-label="Back to records" style="visibility:${playing?'hidden':'visible'}">↑</button></div>`+
       sd.map((songs,k)=>`<h3>${playing?`Side ${'AB'[k]}  ${mins(songs)}`:`<button data-wside="${k}">Side ${'AB'[k]}  ${mins(songs)}</button>`}</h3><ol>`+songs.map((x,j)=>`<li><button data-song="${k}/${j}" class="${t&&x.uri===t.uri?'lit':''}">${esc(x.name)}</button></li>`).join('')+'</ol>').join('')+
-      (notes[r.id]?`<p class="notes">${esc(notes[r.id])}</p>`:'<p class="notes"></p>')+
+      `<p class="notes">${esc([notes[r.id]?.date&&'Released '+notes[r.id].date,notes[r.id]?.label].filter(Boolean).join(' · '))}</p>`+
       `</div><div class="mvol"><button data-vol="-5">−</button><span>${vol??'–'}</span><button data-vol="5">+</button></div>`;
     return;
   }
   if(mView==='sheet'&&mSel){
-    const a=mSel,sd=sideCache[a.id],tg=tagOf(a);
-    el.innerHTML=`<div class="msheet"><div class="mbar"><button data-m="back" aria-label="Back">←</button></div><div class="mhead"><img alt="" src="${esc(a.img)}"><div><h2>${esc(a.name)}</h2><p>${esc(a.artist)}</p><p>${esc(notes[a.id]||(a.date||'').slice(0,4))}</p>`+
-      (tg?`<p class="tg">${esc([tg.vocals,tg.energy,tg.sound].filter(Boolean).join(' · '))}</p><p>${esc([tg.instruments,tg.genre].filter(Boolean).join(' · '))}</p>`:'')+
-      (sd&&sd.length>1?`<p>${sd.map((x,k)=>'AB'[k]+' '+mins(x)).join('  ')}</p>`:'')+
-      `</div></div><div class="msides">`+(sd?sd.map((x,k)=>`<button data-side="${k}">side ${'AB'[k]}</button>`).join(''):'<span class="mut" style="margin:auto">…</span>')+`</div></div>`;
+    const a=mSel,sd=sideCache[a.id],tg=tagOf(a)||{},n=notes[a.id]||{};
+    const cap=x=>x?x[0].toUpperCase()+x.slice(1):'';
+    const rows=[['Released',n.date||(a.date||'').slice(0,4)],['Label',n.label],['Vocals',cap(tg.vocals)],['Energy',cap(tg.energy)],['Sound',cap(tg.sound)],['Instruments',cap(tg.instruments)],['Genre',cap(tg.genre)]]
+      .concat(sd&&sd.length>1?sd.map((x,k)=>['Side '+'AB'[k],mins(x)]):[]).filter(r=>r[1]);
+    el.innerHTML=`<div class="msheet"><div class="mbar"><button data-m="back" aria-label="Back">←</button></div><img class="mbig" alt="" src="${esc(a.img)}"><h2 class="mt">${esc(a.name)}</h2><p class="ma">${esc(a.artist)}</p>`+
+      `<dl class="mdl">`+rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')+`</dl>`+
+      `<div class="msides">`+(sd?sd.map((x,k)=>`<button data-side="${k}">side ${'AB'[k]}</button>`).join(''):'<span class="mut" style="margin:auto">…</span>')+`</div></div>`;
     return;
   }
   const bar=mMode==='grid'?'':`<div class="mbar"><button data-m="back" aria-label="Back">←</button></div>`;
   const grid=list=>`<div class="mgrid" id="mgridEl">`+list.map(a=>`<button data-a="${albums.indexOf(a)}" class="${playingUri&&a.uri===playingUri?'on':''}" aria-label="${esc(a.artist+', '+a.name)}"><img loading="lazy" alt="" src="${esc(a.thumb||a.img)}"></button>`).join('')+'</div>';
   if(mMode==='menu'){
-    el.innerHTML=bar+`<div class="mlist"><button data-mode="grid">covers</button><button data-mode="artists">artists</button><button data-mode="genres">genres</button><button data-m="copy" class="mut" style="font-size:16px;margin-top:24px">copy album list</button><button data-m="via" class="mut" style="font-size:16px">${via==='app'?'plays in: Spotify app (lossless)':'plays in: Vinyl page'}</button></div>`;return}
+    const chosen=LS.get('rs_devname')||'';
+    const devs=(mDevices||[]).map(d=>`<button data-dev="${esc(d.id)}" data-devname="${esc(d.name)}" class="${d.name===chosen?'':'mut'}">${esc(d.name)}${d.name===chosen?' ·':''}</button>`).join('');
+    el.innerHTML=bar+`<div class="mlist"><button data-mode="grid">covers</button><button data-mode="artists">artists</button><button data-mode="genres">genres</button>`+
+      `<p class="mut" style="font-size:14px;margin:26px 0 0">plays on</p><button data-dev="" data-devname="" class="${chosen?'mut':''}">laptop, Spotify app (lossless)${chosen?'':' ·'}</button>`+(mDevices?devs:'<p class="mut" style="font-size:15px">looking…</p>')+
+      `<button data-m="copy" class="mut" style="font-size:16px;margin-top:24px">copy album list</button></div>`;return}
   if(mMode==='artists'){
     const by={};albums.forEach(a=>{const k=a.plId?'Playlists':first(a);(by[k]=by[k]||[]).push(a)});
     if(mArtist==null)el.innerHTML=bar+'<div class="mlist">'+Object.keys(by).sort((x,y)=>norm(x).replace(/^the /,'').localeCompare(norm(y).replace(/^the /,''))).map(k=>`<button data-artist="${esc(k)}">${esc(k)}</button>`).join('')+'</div>';
@@ -508,6 +526,7 @@ if(M){
     if(d.m==='flip'){mFlip=false;return mRender()}
     if(d.m==='copy'){const list=albums.filter(a=>!a.plId).map(a=>a.artist+' — '+a.name).join('\n');navigator.clipboard?.writeText(list).then(()=>toast('Copied '+albums.filter(a=>!a.plId).length+' albums. Paste them into your chat with Claude.'),()=>toast('Couldn’t copy. Try again.'));return}
     if(d.m==='via'){via=via==='app'?'page':'app';LS.set('rs_via',via);return mRender()}
+    if(d.dev!=null){if(d.dev){LS.set('rs_devid',d.dev);LS.set('rs_devname',d.devname)}else{LS.del('rs_devid');LS.del('rs_devname')}return mRender()}
     if(d.mode){mMode=d.mode;mArtist=null;mGenre=null;return mRender()}
     if(d.artist!=null){mArtist=d.artist;return mRender()}
     if(d.genre!=null){mGenre=d.genre;return mRender()}
@@ -528,7 +547,7 @@ if(M){
   el.addEventListener('click',e=>{if(e.target.id==='mart'){mFlip=true;mRender()}});
   // Hold still on the covers for 7 seconds: choose how to browse.
   let holdT=null,hx=0,hy=0;
-  el.addEventListener('pointerdown',e=>{if(mView!=='grid'||!e.target.closest('.mgrid'))return;hx=e.clientX;hy=e.clientY;clearTimeout(holdT);holdT=setTimeout(()=>{mMode='menu';mRender()},7000)});
+  el.addEventListener('pointerdown',e=>{if(mView!=='grid'||!e.target.closest('.mgrid'))return;hx=e.clientX;hy=e.clientY;clearTimeout(holdT);holdT=setTimeout(()=>{mMode='menu';mRender();loadDevices()},5000)});
   el.addEventListener('pointermove',e=>{if(holdT&&Math.hypot(e.clientX-hx,e.clientY-hy)>10){clearTimeout(holdT);holdT=null}});
   ['pointerup','pointercancel'].forEach(n=>el.addEventListener(n,()=>{clearTimeout(holdT);holdT=null}));
   window.addEventListener('scroll',()=>{clearTimeout(holdT);holdT=null},{passive:true});
