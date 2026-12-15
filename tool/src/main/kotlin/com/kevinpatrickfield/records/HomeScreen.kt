@@ -81,6 +81,7 @@ private val TARGET = stringPreferencesKey("target")
 private val SHELF = stringPreferencesKey("shelf")
 private val CLAUDE_KEY = stringPreferencesKey("claude_key")
 /** Bumped when the description style changes, so every record gets rewritten once. */
+private val CRACKLE = stringPreferencesKey("crackle")
 private const val VIBES_FILE = "cache/vibes-v2.json"
 
 private const val CRATE = "vinyl"
@@ -152,6 +153,10 @@ class HomeViewModel(
     val nowAlbum = MutableStateFlow("")
     val nowArtist = MutableStateFlow("")
     @Volatile private var fading = false
+    /** True during the needle drop: the crackle is playing, so the screen keeps showing the record. */
+    @Volatile private var needling = false
+    val notes = MutableStateFlow<String?>(null)
+    val currentNotes = MutableStateFlow<String?>(null)
     val volume = MutableStateFlow<Int?>(null)
     private var volumeJob: Job? = null
 
@@ -305,6 +310,32 @@ class HomeViewModel(
             spotify.resume()
             fadeIn(level)
         }
+    }
+
+    /**
+     * The needle drop: a soft crackle rises, dips, and the side fades up out of it.
+     * The crackle is a short recording on Spotify, kept quiet (about a quarter of the listening level).
+     */
+    private suspend fun needleDrop(deviceId: String, uris: List<String>) {
+        val p = dataStore.data.first()
+        val crackle = p[CRACKLE] ?: spotify.findCrackle()?.also { c -> dataStore.edit { it[CRACKLE] = c } }
+        if (crackle == null) { gentleSwitch(deviceId) { spotify.playTracks(deviceId, uris) }; return }
+        val level = if (now.value?.isPlaying == true) fadeOut()
+        else (volume.value ?: now.value?.device?.volume ?: 60).also { fading = true }
+        needling = true
+        try {
+            runCatching { spotify.setVolume(0, deviceId) }
+            spotify.playTracks(deviceId, listOf(crackle) + uris)
+            val soft = (level * 0.25).toInt().coerceAtLeast(4)
+            for (i in 1..5) { runCatching { spotify.setVolume(soft * i / 5, deviceId) }; delay(240) }
+            delay(1800)
+            for (i in 4 downTo 0) { runCatching { spotify.setVolume(soft * i / 5, deviceId) }; delay(200) }
+            spotify.next(deviceId)
+            delay(250)
+        } finally {
+            needling = false
+        }
+        fadeIn(level)
     }
 
     /** Fades out whatever is playing, starts the new music silent, then fades it in. */
@@ -587,6 +618,11 @@ class HomeViewModel(
             // No paragraphs: just the tags line. (Wikipedia and the old AI text were removed.)
             about.value = null
             aboutFromWiki.value = false
+            notes.value = null
+            if (album.playlistId.isEmpty()) launch {
+                val n = spotify.sleeveNotes(album.id)
+                if (selected.value?.id == album.id) notes.value = n
+            }
             try {
                 val tracks = if (album.playlistId.isNotEmpty()) spotify.playlistTrackUris(album.playlistId)
                 else spotify.albumTracks(album.id)
@@ -626,6 +662,7 @@ class HomeViewModel(
         val tracks = allSides.getOrNull(index) ?: return
         // Straight to the cover: the record is on the turntable before the music starts.
         currentRecord = album
+        currentNotes.value = notes.value
         currentUris = tracks.map { it.uri }.toSet()
         currentSide.value = index
         sideEnded.value = false
@@ -649,7 +686,7 @@ class HomeViewModel(
                     return@launch
                 }
                 // One side at a time, like vinyl: it stops at the end and asks to be flipped.
-                gentleSwitch(pick.id!!) { spotify.playTracks(pick.id!!, tracks.map { it.uri }) }
+                needleDrop(pick.id!!, tracks.map { it.uri })
                 delay(800)
                 refreshNow()
             } catch (e: Exception) {
@@ -694,6 +731,7 @@ class HomeViewModel(
     }
 
     private suspend fun refreshNow() {
+        if (needling) return
         val st = runCatching { spotify.state() }.getOrNull()
         now.value = st
         st?.device?.volume?.let { if (volumeJob?.isActive != true && !fading) volume.value = it }
@@ -772,6 +810,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
         val selectedCover by viewModel.selectedCover.collectAsState()
         val aboutText by viewModel.about.collectAsState()
         val aboutFromWiki by viewModel.aboutFromWiki.collectAsState()
+        val notes by viewModel.notes.collectAsState()
+        val currentNotes by viewModel.currentNotes.collectAsState()
         val tags by viewModel.tags.collectAsState()
         val vibeNote by viewModel.vibeNote.collectAsState()
         val writingVibe by viewModel.writingVibe.collectAsState()
@@ -865,6 +905,9 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                                     )
                                 }
                             }
+                            currentNotes?.let { n ->
+                                item { LightText(n, LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)) }
+                            }
                         }
                         Row(
                             Modifier
@@ -928,7 +971,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                             Column(Modifier.padding(start = 16.dp)) {
                                 LightText(sel.name, LightTextVariant.Subheading, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 LightText(sel.artistNames, LightTextVariant.Copy, lighten = true, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (sel.year.isNotBlank()) LightText(sel.year, LightTextVariant.Detail, lighten = true)
+                                (notes ?: sel.year.takeIf { it.isNotBlank() })?.let { LightText(it, LightTextVariant.Detail, lighten = true) }
                                 tags[Tags.key(sel.artists.firstOrNull()?.name ?: sel.artistNames, sel.name)]?.let { t ->
                                     val line1 = listOf(t.vocals, t.energy, t.sound)
                                         .filter { it.isNotBlank() }.joinToString(" · ")

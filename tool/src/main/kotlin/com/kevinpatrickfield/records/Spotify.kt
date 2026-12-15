@@ -140,6 +140,26 @@ data class PlayerState(
 internal data class ArtistGenres(val genres: List<String> = emptyList())
 
 @Serializable
+internal data class Copyright(val text: String = "", val type: String = "")
+
+@Serializable
+internal data class AlbumFull(
+    val label: String? = null,
+    val copyrights: List<Copyright> = emptyList(),
+    @SerialName("release_date") val releaseDate: String = "",
+    @SerialName("release_date_precision") val precision: String = "",
+)
+
+@Serializable
+internal data class TrackSearchItem(val uri: String = "", val name: String = "", @SerialName("duration_ms") val durationMs: Long = 0)
+
+@Serializable
+internal data class TrackSearchPage(val items: List<TrackSearchItem?> = emptyList())
+
+@Serializable
+internal data class TrackSearchResponse(val tracks: TrackSearchPage? = null)
+
+@Serializable
 internal data class ErrorBody(val error: ErrorDetail? = null)
 
 @Serializable
@@ -376,7 +396,34 @@ class Spotify(
 
     suspend fun pause() { call(HttpMethod.Put, "/me/player/pause") }
     suspend fun resume() { call(HttpMethod.Put, "/me/player/play") }
-    suspend fun next() { call(HttpMethod.Post, "/me/player/next") }
+    suspend fun next(deviceId: String? = null) {
+        call(HttpMethod.Post, "/me/player/next" + (deviceId?.let { "?device_id=${enc(it)}" } ?: ""))
+    }
+
+    /** Sleeve notes: "Released March 4, 2016 · Gondwana Records". Null if Spotify gives nothing useful. */
+    suspend fun sleeveNotes(albumId: String): String? = runCatching {
+        val a = json.decodeFromString<AlbumFull>(call(HttpMethod.Get, "/albums/${enc(albumId)}"))
+        val months = listOf("January", "February", "March", "April", "May", "June", "July", "August",
+            "September", "October", "November", "December")
+        val p = a.releaseDate.split("-")
+        val date = when {
+            a.precision == "day" && p.size == 3 -> "${months[p[1].toInt() - 1]} ${p[2].toInt()}, ${p[0]}"
+            a.precision == "month" && p.size >= 2 -> "${months[p[1].toInt() - 1]} ${p[0]}"
+            else -> p.firstOrNull().orEmpty()
+        }
+        val label = a.label?.takeIf { it.isNotBlank() }
+            ?: a.copyrights.firstOrNull { it.type == "P" }?.text?.replace(Regex("^(℗|©|\\(P\\)|\\(C\\)|\\s|\\d)+"), "")?.trim()
+        listOfNotNull(date.takeIf { it.isNotBlank() }?.let { "Released $it" }, label?.takeIf { it.isNotBlank() })
+            .joinToString(" · ").ifBlank { null }
+    }.getOrNull()
+
+    /** A short vinyl-crackle recording on Spotify, for the needle drop. */
+    suspend fun findCrackle(): String? = runCatching {
+        val text = call(HttpMethod.Get, "/search?type=track&limit=10&q=${enc("vinyl crackle")}")
+        json.decodeFromString<TrackSearchResponse>(text).tracks?.items.orEmpty().filterNotNull()
+            .filter { it.durationMs in 8_000..600_000 && it.name.contains("crackl", ignoreCase = true) }
+            .minByOrNull { it.durationMs }?.uri
+    }.getOrNull()
     suspend fun previous() { call(HttpMethod.Post, "/me/player/previous") }
 
     /** Spotify's cover images are public, so no sign-in header. */
