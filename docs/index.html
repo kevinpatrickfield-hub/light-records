@@ -76,7 +76,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v25</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v26</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="copylist">copy album list</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -486,7 +486,7 @@ function mRender(){
   const bar=mMode==='grid'?'':`<div class="mbar"><button data-m="back" aria-label="Back">←</button></div>`;
   const grid=list=>`<div class="mgrid" id="mgridEl">`+list.map(a=>`<button data-a="${albums.indexOf(a)}" class="${playingUri&&a.uri===playingUri?'on':''}" aria-label="${esc(a.artist+', '+a.name)}"><img loading="lazy" alt="" src="${esc(a.thumb||a.img)}"></button>`).join('')+'</div>';
   if(mMode==='menu'){
-    el.innerHTML=bar+`<div class="mlist"><button data-mode="grid">covers</button><button data-mode="artists">artists</button><button data-mode="genres">genres</button><button data-m="via" class="mut" style="font-size:16px;margin-top:24px">${via==='app'?'plays in: Spotify app (lossless)':'plays in: Vinyl page'}</button></div>`;return}
+    el.innerHTML=bar+`<div class="mlist"><button data-mode="grid">covers</button><button data-mode="artists">artists</button><button data-mode="genres">genres</button><button data-m="copy" class="mut" style="font-size:16px;margin-top:24px">copy album list</button><button data-m="via" class="mut" style="font-size:16px">${via==='app'?'plays in: Spotify app (lossless)':'plays in: Vinyl page'}</button></div>`;return}
   if(mMode==='artists'){
     const by={};albums.forEach(a=>{const k=a.plId?'Playlists':first(a);(by[k]=by[k]||[]).push(a)});
     if(mArtist==null)el.innerHTML=bar+'<div class="mlist">'+Object.keys(by).sort((x,y)=>norm(x).replace(/^the /,'').localeCompare(norm(y).replace(/^the /,''))).map(k=>`<button data-artist="${esc(k)}">${esc(k)}</button>`).join('')+'</div>';
@@ -505,6 +505,7 @@ if(M){
     const b=e.target.closest('button,[data-m]');if(!b)return;const d=b.dataset;
     if(d.m==='back'||d.m==='up')return mBack();
     if(d.m==='flip'){mFlip=false;return mRender()}
+    if(d.m==='copy'){const list=albums.filter(a=>!a.plId).map(a=>a.artist+' — '+a.name).join('\n');navigator.clipboard?.writeText(list).then(()=>toast('Copied '+albums.filter(a=>!a.plId).length+' albums. Paste them into your chat with Claude.'),()=>toast('Couldn’t copy. Try again.'));return}
     if(d.m==='via'){via=via==='app'?'page':'app';LS.set('rs_via',via);return mRender()}
     if(d.mode){mMode=d.mode;mArtist=null;mGenre=null;return mRender()}
     if(d.artist!=null){mArtist=d.artist;return mRender()}
