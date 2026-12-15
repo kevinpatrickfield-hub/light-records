@@ -31,12 +31,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -146,6 +149,8 @@ class HomeViewModel(
     val listArtist = MutableStateFlow<String?>(null)
     /** In the genres view: the genre whose covers are showing, or null for the genre list. */
     val listGenre = MutableStateFlow<String?>(null)
+    /** Where the endless shelf was left; -1 means pick a random spot the next time it opens. */
+    var shelfIndex = -1
     /** Spotify devices for "plays on", and the one chosen (by name; empty = the laptop's Spotify app). */
     val devices = MutableStateFlow<List<Device>?>(null)
     val playOn = MutableStateFlow("")
@@ -1125,7 +1130,39 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                 }
 
                 when (mode) {
-                    "grid" -> CoverGrid(albums)
+                    "grid" -> if (albums.isEmpty()) CoverGrid(albums) else {
+                        // The shelf never ends: the records repeat, and each visit starts somewhere new.
+                        val n = albums.size
+                        val loops = 2000
+                        val start = remember(n) {
+                            if (viewModel.shelfIndex < 0) {
+                                (loops / 2) * n + (0 until n).random() / 2 * 2
+                            } else viewModel.shelfIndex
+                        }
+                        val state = rememberLazyGridState(initialFirstVisibleItemIndex = start)
+                        DisposableEffect(state) { onDispose { viewModel.shelfIndex = state.firstVisibleItemIndex } }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            state = state,
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize().then(holdToSwitch),
+                        ) {
+                            items(n * loops) { i ->
+                                val a = albums[i % n]
+                                LaunchedEffect(a.id) { viewModel.needCover(a) }
+                                val onTurntable = a.id == playingId
+                                ShelfCover(
+                                    a,
+                                    covers[a.id],
+                                    Modifier.fillMaxWidth().then(
+                                        if (onTurntable) Modifier.border(3.dp, LightThemeTokens.colors.content) else Modifier
+                                    ),
+                                ) { if (onTurntable) viewModel.showNow() else viewModel.open(a) }
+                            }
+                        }
+                    }
 
                     // Held for 7 seconds: choose how to browse.
                     "menu" -> Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {

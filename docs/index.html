@@ -77,7 +77,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v30</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v31</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="copylist">copy album list</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -468,6 +468,17 @@ async function sleeveNotes(a){
   }catch(e){}
   mRender();
 }
+let mGridY=null;
+function loopGrid(){
+  if(!M||mView!=='grid'||mMode!=='grid')return;
+  const B=loopGrid.size();if(!B)return;
+  let y=window.scrollY;
+  if(y<B*0.5)y+=B;else if(y>B*1.5)y-=B;
+  if(y!==window.scrollY)window.scrollTo(0,y);
+  mGridY=y;
+}
+loopGrid.size=()=>{const b=document.querySelectorAll('#mgridEl > button');const n=loopGrid.n;return b.length>n?b[n].offsetTop-b[0].offsetTop:0};
+addEventListener('scroll',loopGrid,{passive:true});
 function mBack(){
   if(mView==='now'){if(st&&!st.paused&&Date.now()>=quietUntil)return;mView='grid';mFlip=false}
   else if(mView==='sheet'){mView='grid';mSel=null}
@@ -477,9 +488,9 @@ function mBack(){
   mRender();
 }
 function mRender(){
-  if(!M)return;const el=$('#mobile');const playing=st&&!st.paused;
+  if(!M)return;const el=$('#mobile');if(!(mView==='grid'&&mMode==='grid'))mRender.gridHtml=null;const playing=st&&!st.paused;
   // Every new screen starts at the top, below the status bar.
-  const where=[mView,mFlip,mMode,mArtist,mGenre,mSel?.id].join('|');if(where!==mRender.last){mRender.last=where;window.scrollTo(0,0)}
+  const where=[mView,mFlip,mMode,mArtist,mGenre,mSel?.id].join('|');if(where!==mRender.last){mRender.last=where;if(!(mView==='grid'&&mMode==='grid'))window.scrollTo(0,0)}
   const t=st?.track;const rec=current&&t&&current.uris.has(t.uri)?current.rec:null;
   if(mView==='now'&&current){
     const r=current.rec,sd=current.sides||[];
@@ -524,7 +535,19 @@ function mRender(){
     if(mGenre==null)el.innerHTML=bar+'<div class="mlist">'+Object.keys(by).sort((x,y)=>(x==='not tagged yet')-(y==='not tagged yet')||x.localeCompare(y)).map(g=>`<button data-genre="${esc(g)}">${esc(g)} <small style="display:inline">${by[g].length}</small></button>`).join('')+'</div>';
     else el.innerHTML=bar+grid(by[mGenre]||[]);
     return}
-  el.innerHTML=albums.length?grid(albums):'<p class="mut" style="margin-top:40px">Loading…</p>';
+  if(!albums.length){el.innerHTML='<p class="mut" style="margin-top:40px">Loading…</p>';return}
+  /* The shelf never ends: three copies of the records, and the view quietly hops back to the middle copy.
+     Each copy holds an even number of covers so the rows line up from one copy to the next. */
+  let block=albums.length%2?albums.concat(albums):albums;
+  const unit=block,needRows=Math.ceil(innerHeight*2/(innerWidth/2));while(block.length/2<needRows)block=block.concat(unit);
+  const html=grid(block.concat(block,block));loopGrid.n=block.length;
+  if(html===mRender.gridHtml&&el.querySelector('#mgridEl'))return;mRender.gridHtml=html;
+  el.innerHTML=html;
+  requestAnimationFrame(()=>{
+    const B=loopGrid.size();if(!B)return;
+    if(mGridY==null){const rows=Math.ceil(block.length/2),row=B/rows;mGridY=B+Math.floor(Math.random()*rows)*row}
+    window.scrollTo(0,mGridY);
+  });
 }
 if(M){
   const el=$('#mobile');
