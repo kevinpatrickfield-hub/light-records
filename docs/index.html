@@ -77,7 +77,7 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v29</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v30</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="copylist">copy album list</button><button id="via"></button><button id="out">Sign out</button></div>
   <ul id="list"><li class="msg">Loading…</li></ul>
 </div>
@@ -115,15 +115,19 @@ code{overflow-wrap:anywhere;color:#fff}
 .mhead h2{font-size:22px;font-weight:500;line-height:1.2;margin:0}
 .mhead p{margin:4px 0 0;color:var(--mute);font-size:15px}
 .mhead .tg{color:#ddd}
-.mbig{display:block;width:78%;margin:4px auto 0;aspect-ratio:1;object-fit:cover;background:#141414}
-.mt{font-size:24px;font-weight:500;line-height:1.2;margin:22px 0 0;text-align:center}
+.mtop{position:sticky;top:0;z-index:2;background:#000;margin-top:calc(-1*(env(safe-area-inset-top) + 24px));padding-top:calc(env(safe-area-inset-top) + 24px);padding-bottom:6px;border-bottom:1px solid #1e1e1e}
+.mtop .mbar{position:absolute;left:0;top:calc(env(safe-area-inset-top) + 18px)}
+.mbig{display:block;width:min(64%,42svh);margin:4px auto 0;aspect-ratio:1;object-fit:cover;background:#141414}
+.mt{font-size:22px;font-weight:500;line-height:1.2;margin:16px 0 0;text-align:center}
 .ma{color:var(--mute);font-size:17px;margin:4px 0 0;text-align:center}
-.mdl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0;margin:24px 0 0;border-top:1px solid #1e1e1e}
+.mdl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0;margin:4px 0 calc(env(safe-area-inset-bottom) + 24px)}
 .mdl dt,.mdl dd{margin:0;padding:11px 0;border-bottom:1px solid #1e1e1e;font-size:16px}
 .mdl dt{color:var(--mute);padding-right:18px}
 .mdl dd{color:#e8e8e8}
-.msides{display:flex;margin-top:auto;padding-top:20px;position:sticky;bottom:0;background:linear-gradient(transparent,#000 30%);padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
-.msides button{flex:1;text-align:center;font-size:22px;padding:16px 0;text-decoration:underline;text-underline-offset:6px}
+.msides{display:flex;padding-top:8px}
+.msides button{flex:1;text-align:center;font-size:22px;padding:12px 0}
+.msides button u{text-underline-offset:6px}
+.msides button small{font-size:15px;color:#777;margin-left:8px}
 .mfront{position:fixed;inset:0;background:#000;display:grid;place-items:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 .mfront img{width:100vw;max-width:100vh;aspect-ratio:1;object-fit:cover;transition:opacity .4s}
 .mfront .flip{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 28px);left:0;right:0;text-align:center;font-size:20px;text-decoration:underline;text-underline-offset:6px}
@@ -138,7 +142,7 @@ code{overflow-wrap:anywhere;color:#fff}
 .mback li button{display:block;width:100%;padding:10px 0;font-size:18px;color:#6c6c6c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mback li button.lit{color:#fff}
 .mback .notes{color:#6c6c6c;font-size:13px;margin:26px 0 90px}
-.mvol{position:fixed;left:0;right:0;bottom:0;background:#000;display:flex;align-items:center;gap:22px;padding:10px 24px calc(env(safe-area-inset-bottom) + 14px);font-size:34px}
+.mvol{position:fixed;left:0;right:0;bottom:0;background:#000;display:flex;align-items:center;gap:48px;padding:10px 24px calc(env(safe-area-inset-bottom) + 14px);font-size:34px}
 .mvol span{font-size:18px;color:var(--mute);min-width:2.2em;text-align:center}
 </style>
 <div class="screen" id="mobile" hidden></div>
@@ -368,7 +372,7 @@ function showState(s){
   if(M)mRender();
 }
 function nudgeVol(d){
-  vol=Math.max(0,Math.min(100,(vol??50)+d));toast('Volume '+vol);
+  vol=Math.max(0,Math.min(100,(vol??50)+d));if(!M)toast('Volume '+vol);
   clearTimeout(volT);volT=setTimeout(async()=>{try{await api('/me/player/volume?volume_percent='+vol,{method:'PUT'})}catch(e){toast(e.message)}volT=null},250);
 }
 const setVol=(v,dev)=>api('/me/player/volume?volume_percent='+Math.round(v)+(dev?'&device_id='+encodeURIComponent(dev):''),{method:'PUT'}).catch(()=>{});
@@ -489,17 +493,17 @@ function mRender(){
     el.innerHTML=`<div class="mback"><div class="top"><div data-m="flip"><h2>${esc(r.name)}</h2><p>${esc(r.artist)}</p></div><button class="up" data-m="up" aria-label="Back to records" style="visibility:${playing&&Date.now()>=quietUntil?'hidden':'visible'}">↑</button></div>`+
       sd.map((songs,k)=>`<h3>${playing?`Side ${'AB'[k]}  ${mins(songs)}`:`<button data-wside="${k}">Side ${'AB'[k]}  ${mins(songs)}</button>`}</h3><ol>`+songs.map((x,j)=>`<li><button data-song="${k}/${j}" class="${t&&x.uri===t.uri?'lit':''}">${esc(x.name)}</button></li>`).join('')+'</ol>').join('')+
       `<p class="notes">${esc([notes[r.id]?.date&&'Released '+notes[r.id].date,notes[r.id]?.label].filter(Boolean).join(' · '))}</p>`+
-      `</div><div class="mvol"><button data-vol="-5">−</button><span>${vol??'–'}</span><button data-vol="5">+</button></div>`;
+      `</div><div class="mvol"><button data-vol="-5">−</button><button data-vol="5">+</button></div>`;
     return;
   }
   if(mView==='sheet'&&mSel){
     const a=mSel,sd=sideCache[a.id],tg=tagOf(a)||{},n=notes[a.id]||{};
     const cap=x=>x?x[0].toUpperCase()+x.slice(1):'';
     const rows=[['Released',n.date||(a.date||'').slice(0,4)],['Label',n.label],['Vocals',cap(tg.vocals)],['Energy',cap(tg.energy)],['Sound',cap(tg.sound)],['Instruments',cap(tg.instruments)],['Genre',cap(tg.genre)]]
-      .concat(sd&&sd.length>1?sd.map((x,k)=>['Side '+'AB'[k],mins(x)]):[]).filter(r=>r[1]);
-    el.innerHTML=`<div class="msheet"><div class="mbar"><button data-m="back" aria-label="Back">←</button></div><img class="mbig" alt="" src="${esc(a.img)}"><h2 class="mt">${esc(a.name)}</h2><p class="ma">${esc(a.artist)}</p>`+
-      `<dl class="mdl">`+rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')+`</dl>`+
-      `<div class="msides">`+(sd?sd.map((x,k)=>`<button data-side="${k}">side ${'AB'[k]}</button>`).join(''):'<span class="mut" style="margin:auto">…</span>')+`</div></div>`;
+      .filter(r=>r[1]);
+    el.innerHTML=`<div class="msheet"><div class="mtop"><div class="mbar"><button data-m="back" aria-label="Back">←</button></div><img class="mbig" alt="" src="${esc(a.img)}"><h2 class="mt">${esc(a.name)}</h2><p class="ma">${esc(a.artist)}</p>`+
+      `<div class="msides">`+(sd?sd.map((x,k)=>`<button data-side="${k}"><u>side ${'AB'[k]}</u><small>${mins(x)}</small></button>`).join(''):'<span class="mut" style="margin:12px auto">…</span>')+`</div></div>`+
+      `<dl class="mdl">`+rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')+`</dl></div>`;
     return;
   }
   const bar=mMode==='grid'?'':`<div class="mbar"><button data-m="back" aria-label="Back">←</button></div>`;
