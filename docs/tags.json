@@ -1,1 +1,646 @@
-{}
+{
+ "Broken Bells|INTO THE BLUE": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "synths, guitar, drums",
+  "genre": "indie pop"
+ },
+ "Chris Staples|Golden Age": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, voice",
+  "genre": "folk"
+ },
+ "Rory Green|Moments Brighter Than The Sun": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "nylon guitar, saxophones, double bass, drums",
+  "genre": "jazz"
+ },
+ "Hania Rani|Esja": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "solo piano",
+  "genre": "ambient & piano"
+ },
+ "Svaneborg Kardyb|Superkilen": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "Wurlitzer, synths, drums",
+  "genre": "jazz"
+ },
+ "Ólafur Arnalds|re:member": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "piano, strings, electronics",
+  "genre": "ambient & piano"
+ },
+ "Vega Trails|Tremors in the Static": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "double bass, saxophone, ambient textures",
+  "genre": "jazz"
+ },
+ "Svaneborg Kardyb|Over Tage (Deluxe Edition)": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "Wurlitzer, keys, drums",
+  "genre": "jazz"
+ },
+ "Matthew Halsall|Fletcher Moss Park": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "trumpet, harp, flute, koto, piano",
+  "genre": "jazz"
+ },
+ "Chris Staples|American Soft": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, voice, soft keys",
+  "genre": "folk"
+ },
+ "Matthew Halsall|An Ever Changing View": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "trumpet, harp, vibraphone, piano, synths",
+  "genre": "jazz"
+ },
+ "Vampire Weekend|Father of the Bride (Deluxe)": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "guitars, piano, drums, choir",
+  "genre": "indie pop"
+ },
+ "Fruit Bats|Gold Past Life": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "guitars, keys, drums",
+  "genre": "folk"
+ },
+ "Blanco White|Green Island Days": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "nylon guitar, charango, strings",
+  "genre": "folk"
+ },
+ "Jaguar Sun|This Empty Town": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "reverb guitar, synths, soft drums",
+  "genre": "indie pop"
+ },
+ "Ancient Infinity Orchestra|It's Always About Love": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "strings, horns, harp, percussion",
+  "genre": "jazz"
+ },
+ "Goth Babe|Weekend Friend": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "synths, guitar, drums",
+  "genre": "indie pop"
+ },
+ "Goth Babe|Lola": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "synths, guitar, drums",
+  "genre": "indie pop"
+ },
+ "Ancient Infinity Orchestra|It's Always About Liberation": {
+  "vocals": "instrumental",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "strings, horns, double bass, percussion",
+  "genre": "jazz"
+ },
+ "Jaguar Sun|Daisy": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "reverb guitar, synths, soft drums",
+  "genre": "indie pop"
+ },
+ "Hania Rani|Nostalgia (Live)": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "piano, synths, voice",
+  "genre": "ambient & piano"
+ },
+ "Hania Rani|Non Fiction - Piano Concerto in Four Movements": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "piano, string orchestra",
+  "genre": "ambient & piano"
+ },
+ "Blanco White|Tarifa": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "nylon guitar, voice",
+  "genre": "folk"
+ },
+ "Kishi Bashi|Sonderlust": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "violin, synths, drums",
+  "genre": "indie pop"
+ },
+ "Matthew Halsall|Oneness": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "trumpet, harp, piano, flute",
+  "genre": "jazz"
+ },
+ "Matthew Halsall|Colour Yes (Special Edition)": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "trumpet, saxophone, harp, piano",
+  "genre": "jazz"
+ },
+ "Ólafur Arnalds|some kind of peace — piano reworks": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "solo piano",
+  "genre": "ambient & piano"
+ },
+ "Nick Mulvey|Wake Up Now": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, percussion, strings",
+  "genre": "folk"
+ },
+ "Nick Mulvey|New Mythology": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, percussion",
+  "genre": "folk"
+ },
+ "Villagers|The Art Of Pretending To Swim": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, synths, samples",
+  "genre": "indie pop"
+ },
+ "Rostam|In a River": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, strings, saxophone, drums",
+  "genre": "indie pop"
+ },
+ "Vampire Weekend|The Kids Don’t Stand A Chance": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "guitar, keys, drums",
+  "genre": "indie pop"
+ },
+ "The Whitest Boy Alive|1517 EP": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, bass, Rhodes, drums",
+  "genre": "indie pop"
+ },
+ "Jon Hopkins|Music For Psychedelic Therapy": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "electronic",
+  "instruments": "synths, field recordings, piano",
+  "genre": "electronic"
+ },
+ "Ben Howard|Every Kingdom": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, cello, drums",
+  "genre": "folk"
+ },
+ "The Whitest Boy Alive|Dreams": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, bass, drums",
+  "genre": "indie pop"
+ },
+ "Ólafur Arnalds|Living Room Songs": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "piano, strings",
+  "genre": "ambient & piano"
+ },
+ "Ólafur Arnalds|Trance Frendz": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "piano, synths",
+  "genre": "ambient & piano"
+ },
+ "Hammock|Mysterium": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "strings, choir, ambient guitar",
+  "genre": "ambient & piano"
+ },
+ "The Shins|Wincing The Night Away": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitars, keys, drums",
+  "genre": "indie rock"
+ },
+ "Bob Marley & The Wailers|Legend (Deluxe Edition)": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, bass, organ, drums",
+  "genre": "reggae"
+ },
+ "Phoenix|Alphabetical": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "guitar, synths, drums",
+  "genre": "indie pop"
+ },
+ "Modest Mouse|An Eraser And A Maze": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "guitars, bass, drums",
+  "genre": "indie rock"
+ },
+ "Modest Mouse|We Were Dead Before The Ship Even Sank": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "guitars, bass, drums",
+  "genre": "indie rock"
+ },
+ "Modest Mouse|Good News For People Who Love Bad News": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "guitars, banjo, horns, drums",
+  "genre": "indie rock"
+ },
+ "Nick Mulvey|First Mind": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, hang drum, percussion",
+  "genre": "folk"
+ },
+ "Hammock|Nevertheless": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "ambient guitar, strings, voice",
+  "genre": "ambient & piano"
+ },
+ "Hania Rani|On Giacometti": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "piano, cello",
+  "genre": "ambient & piano"
+ },
+ "Ólafur Arnalds|Island Songs": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "piano, strings, voices",
+  "genre": "ambient & piano"
+ },
+ "David Byrne|Everything That Happens Will Happen Today (Deluxe)": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, synths, drums",
+  "genre": "indie pop"
+ },
+ "Hammock|Silencia": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "ambient guitar, strings",
+  "genre": "ambient & piano"
+ },
+ "Laura Marling|Patterns in Repeat": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, strings",
+  "genre": "folk"
+ },
+ "Laura Marling|Alas I Cannot Swim": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, banjo, fiddle",
+  "genre": "folk"
+ },
+ "Fruit Bats|The Landfill": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, voice",
+  "genre": "folk"
+ },
+ "Fruit Bats|A River Running to Your Heart": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "guitars, keys, drums",
+  "genre": "folk"
+ },
+ "Blind Pilot|In the Shadow of the Holy Mountain": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, upright bass, vibraphone",
+  "genre": "folk"
+ },
+ "Blind Pilot|We Are the Tide": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, horns, upright bass",
+  "genre": "folk"
+ },
+ "Blind Pilot|3 Rounds and a Sound": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, upright bass",
+  "genre": "folk"
+ },
+ "Tom Misch|Full Circle": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, keys, bass, drums",
+  "genre": "groove & psych"
+ },
+ "Matt Carmichael|Held in the Dark": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "saxophone, piano, double bass, drums",
+  "genre": "jazz"
+ },
+ "Kishi Bashi|151a": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "violin, loops, voices",
+  "genre": "indie pop"
+ },
+ "Tay Oskee|Caught Up In The Wire, No More": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, voice",
+  "genre": "folk"
+ },
+ "Hermanos Gutiérrez|Sonido Cósmico": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "two guitars, light percussion",
+  "genre": "cinematic guitar"
+ },
+ "Blanco White|Fish in the Reeds": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "nylon guitar, voice",
+  "genre": "folk"
+ },
+ "Wilco|Yankee Hotel Foxtrot": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitars, keys, drums, studio noise",
+  "genre": "indie rock"
+ },
+ "Snakadaktal|Sleep In The Water": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "dreamy guitars, synths, drums",
+  "genre": "indie pop"
+ },
+ "Andrew Bird|My Finest Work Yet": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "violin, whistling, guitar, drums",
+  "genre": "folk"
+ },
+ "Manchester Orchestra|A Black Mile To The Surface": {
+  "vocals": "vocal",
+  "energy": "lively",
+  "sound": "mixed",
+  "instruments": "guitars, piano, drums",
+  "genre": "indie rock"
+ },
+ "Bon Iver|SABLE, fABLE": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, keys, layered voices",
+  "genre": "folk"
+ },
+ "Blanco White|On the Other Side": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "nylon guitar, strings, voice",
+  "genre": "folk"
+ },
+ "Iron & Wine|Beast Epic": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, strings",
+  "genre": "folk"
+ },
+ "Iron & Wine|Our Endless Numbered Days (Deluxe Edition)": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, banjo, slide",
+  "genre": "folk"
+ },
+ "José González|In Our Nature": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "nylon guitar, percussion",
+  "genre": "folk"
+ },
+ "Villagers|Darling Arithmetic": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, voice",
+  "genre": "folk"
+ },
+ "Father John Misty|Fear Fun": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "guitars, piano, drums",
+  "genre": "folk"
+ },
+ "Nick Drake|Pink Moon": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, voice, piano",
+  "genre": "folk"
+ },
+ "Sufjan Stevens|Illinois": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "banjo, piano, horns, strings, choir",
+  "genre": "folk"
+ },
+ "Khruangbin|Texas Moon": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "guitar, bass, drums, voice",
+  "genre": "groove & psych"
+ },
+ "Bon Iver|Bon Iver, Bon Iver": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, horns, synths, layered voices",
+  "genre": "folk"
+ },
+ "Khruangbin|A LA SALA": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "guitar, bass, drums",
+  "genre": "groove & psych"
+ },
+ "Ben Howard|I Forget Where We Were": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "electric guitar, bass, drums",
+  "genre": "folk"
+ },
+ "Hermanos Gutiérrez|Hoy Como Ayer": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "two guitars",
+  "genre": "cinematic guitar"
+ },
+ "Bibio|A Mineral Love": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitar, synths, bass, drums",
+  "genre": "groove & psych"
+ },
+ "Band of Horses|Cease To Begin": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitars, organ, drums",
+  "genre": "indie rock"
+ },
+ "Fruit Bats|Absolute Loser": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitars, keys, drums",
+  "genre": "folk"
+ },
+ "Hermanos Gutiérrez|Hijos Del Sol": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "two guitars, light percussion",
+  "genre": "cinematic guitar"
+ },
+ "Khruangbin|The Universe Smiles Upon You": {
+  "vocals": "instrumental",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "guitar, bass, drums",
+  "genre": "groove & psych"
+ },
+ "José González|Veneer": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "nylon guitar, voice",
+  "genre": "folk"
+ },
+ "Various Artists|Dark Was The Night (Red Hot Compilation)": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "acoustic",
+  "instruments": "guitars, many voices",
+  "genre": "folk"
+ },
+ "Ocie Elliott|In That Room": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "acoustic",
+  "instruments": "acoustic guitar, two voices",
+  "genre": "folk"
+ },
+ "The War On Drugs|Lost In The Dream": {
+  "vocals": "vocal",
+  "energy": "steady",
+  "sound": "mixed",
+  "instruments": "guitars, synths, saxophone, drums",
+  "genre": "indie rock"
+ },
+ "Bon Iver|Blood Bank": {
+  "vocals": "vocal",
+  "energy": "calm",
+  "sound": "mixed",
+  "instruments": "guitar, piano, voices",
+  "genre": "folk"
+ }
+}
