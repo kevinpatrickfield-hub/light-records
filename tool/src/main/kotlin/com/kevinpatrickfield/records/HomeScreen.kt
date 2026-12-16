@@ -16,7 +16,11 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -1084,7 +1088,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
                     LightText(it, LightTextVariant.Detail, lighten = true, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
                 }
                 if (albums.isEmpty()) {
-                    if (loading) LightText("…", LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(horizontal = 24.dp))
+                    if (loading) SleeveLoading()
                     return@Column
                 }
 
@@ -1267,4 +1271,20 @@ private fun CoverArt(image: ImageBitmap, modifier: Modifier) {
         contentScale = ContentScale.Crop,
         modifier = modifier,
     )
+}
+
+
+/** Loading: a record in its sleeve, in thin lines, centred on the screen. */
+@Composable
+private fun SleeveLoading() {
+    val ink = LightThemeTokens.colors.content.copy(alpha = 0.5f)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(96.dp)) {
+            val w = 1.5.dp.toPx()
+            val u = size.minDimension / 100f
+            drawRect(ink, topLeft = Offset(8 * u, 8 * u), size = Size(84 * u, 84 * u), style = Stroke(w))
+            drawCircle(ink, radius = 34 * u, style = Stroke(w))
+            drawCircle(ink, radius = 9 * u, style = Stroke(w))
+        }
+    }
 }

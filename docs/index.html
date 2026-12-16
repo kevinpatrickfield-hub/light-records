@@ -77,9 +77,9 @@ code{overflow-wrap:anywhere;color:#fff}
 @media(max-width:520px){#list li button{font-size:24px}}
 </style>
 <div class="screen wrap" id="app" hidden>
-  <div class="head"><span><small style="font-size:12px;color:#444">v33</small></span><button id="nowbtn" hidden>now playing</button></div>
+  <div class="head"><span><small style="font-size:12px;color:#444">v34</small></span><button id="nowbtn" hidden>now playing</button></div>
   <div class="foot"><button id="phone">Phone key</button><button id="copylist">copy album list</button><button id="via"></button><button id="out">Sign out</button></div>
-  <ul id="list"><li class="msg">Loading…</li></ul>
+  <ul id="list"><li class="msg mloadl"></li></ul>
 </div>
 
 <style>
@@ -102,6 +102,10 @@ code{overflow-wrap:anywhere;color:#fff}
 #mobile img{-webkit-touch-callout:none;-webkit-user-drag:none}
 html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none;width:0;height:0}
 #mobile.shelf{min-height:0;height:0;padding:0;overflow:hidden}
+.mload{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+.mload svg,.mloadl svg{animation:breathe 2.4s ease-in-out infinite}
+.mloadl{display:flex;justify-content:center;padding:80px 0}
+@keyframes breathe{0%,100%{opacity:.35}50%{opacity:1}}
 .mclip{position:fixed;inset:0;overflow:hidden;background:#000}
 .mscroller{position:absolute;top:0;bottom:0;left:0;right:-40px;overflow-y:scroll;overscroll-behavior:none;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:calc(env(safe-area-inset-top) + 24px) 56px calc(env(safe-area-inset-bottom) + 24px) 16px}
 .mgrid img{background:#141414}
@@ -486,6 +490,9 @@ function loopGrid(){
 }
 loopGrid.size=()=>{const b=document.querySelectorAll('#mgridEl > button');const n=loopGrid.n;return b.length>n?b[n].offsetTop-b[0].offsetTop:0};
 document.addEventListener('scroll',loopGrid,{passive:true,capture:true});
+/* Loading: a record in its sleeve, drawn in thin gray lines, breathing slowly. */
+const SLEEVE='<svg viewBox="0 0 100 100" width="96" height="96" fill="none" stroke="#5a5a5a" stroke-width="1.5" aria-label="Loading"><rect x="8" y="8" width="84" height="84"/><circle cx="50" cy="50" r="34"/><circle cx="50" cy="50" r="9"/></svg>';
+document.querySelectorAll('.mloadl').forEach(e=>e.innerHTML=SLEEVE);
 function mBack(){
   if(mView==='now'){if(st&&!st.paused&&Date.now()>=quietUntil)return;mView='grid';mFlip=false}
   else if(mView==='sheet'){mView='grid';mSel=null}
@@ -542,7 +549,7 @@ function mRender(){
     if(mGenre==null)el.innerHTML=bar+'<div class="mlist">'+Object.keys(by).sort((x,y)=>(x==='not tagged yet')-(y==='not tagged yet')||x.localeCompare(y)).map(g=>`<button data-genre="${esc(g)}">${esc(g)} <small style="display:inline">${by[g].length}</small></button>`).join('')+'</div>';
     else el.innerHTML=bar+grid(by[mGenre]||[]);
     return}
-  if(!albums.length){el.innerHTML='<p class="mut" style="margin-top:40px">Loading…</p>';return}
+  if(!albums.length){el.innerHTML='<div class="mload">'+SLEEVE+'</div>';return}
   /* The shelf never ends: three copies of the records, and the view quietly hops back to the middle copy.
      Each copy holds an even number of covers so the rows line up from one copy to the next. */
   let block=albums.length%2?albums.concat(albums):albums;
